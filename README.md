@@ -9,39 +9,117 @@ Dolphin is a high-performance, lightweight, transpiled programming language engi
 
 ---
 
-## ⚡ Installation (Public & Private Repos)
+## ⚡ Installation (Simple & Fast)
 
 ### 🪟 Windows (PowerShell)
 
-**Option 1: 1-Click Authenticated Git Install (Works on Private & Public Repos):**
+**Quick Install (Recommended):**
 ```powershell
-git clone https://github.com/Phuyalshankar/dolphin-language.git "$env:TEMP\dolphin-lang"; & "$env:TEMP\dolphin-lang\scripts\install-windows.ps1"; Remove-Item "$env:TEMP\dolphin-lang" -Recurse -Force
+# Clone repository
+git clone https://github.com/Phuyalshankar/dolphin-language.git
+cd dolphin-language
+
+# Auto-fix and setup
+.\fix-dolphin.ps1
+
+# Test installation
+.\dolphin.exe --version
 ```
 
-**Option 2: 1-Click Direct Script (Public Repos):**
+**Desktop Shortcuts (Optional):**
 ```powershell
-irm https://raw.githubusercontent.com/Phuyalshankar/dolphin-language/main/dolphin-language/install-windows.ps1 | iex
-```
-
-**Option 3: Private Repos with GitHub Token:**
-```powershell
-irm https://raw.githubusercontent.com/Phuyalshankar/dolphin-language/main/dolphin-language/install-windows.ps1 -Headers @{Authorization="Bearer $env:GH_TOKEN"} | iex
+# Run this to create easy-access shortcuts
+.\dolphin-launcher.bat
 ```
 
 ### 🐧 Linux / 🍎 macOS (Terminal)
 ```bash
-# Public Repos:
-curl -fsSL https://raw.githubusercontent.com/Phuyalshankar/dolphin-language/main/dolphin-language/install.sh | bash
+# Clone repository
+git clone https://github.com/Phuyalshankar/dolphin-language.git
+cd dolphin-language
 
-# Private Repos (Git Clone):
-git clone https://github.com/Phuyalshankar/dolphin-language.git /tmp/dolphin-lang && bash /tmp/dolphin-lang/scripts/install.sh && rm -rf /tmp/dolphin-lang
+# Build compiler
+g++ -std=c++17 -O2 -I. -Isrc/compiler -Isrc/cli \
+    src/cli/dolphin.cpp src/cli/repl.cpp src/cli/toolchain_installer.cpp \
+    src/compiler/*.cpp -static -o dolphin
+
+# Install globally
+sudo cp dolphin /usr/local/bin/
+export DOLPHIN_RUNTIME=$(pwd)/runtime
+
+# Test
+dolphin --version
 ```
 
-### 🛠️ Built-in Toolchain Installer:
+### ✅ Verify Installation:
 ```bash
-# Automatically install GCC/G++ C++17 toolchain if missing
-dolphin toolchain install
-dolphin doctor
+# Check version
+dolphin --version
+
+# Run REPL
+dolphin repl
+
+# Test program
+echo 'println("Hello Dolphin!")' > test.dolphin
+dolphin run test.dolphin
+```
+
+---
+
+## 🚀 Quick Start
+
+### **Your First Program:**
+
+```javascript
+// hello.dolphin
+println("नमस्ते! Welcome to Dolphin!")
+
+var name = "Shankar"
+var age = 25
+
+println("Name: " + name)
+println("Age: " + age)
+
+fn greet(n) {
+    return "Hello, " + n + "!"
+}
+
+println(greet(name))
+```
+
+**Run it:**
+```bash
+dolphin run hello.dolphin
+```
+
+### **VS Code Integration:**
+
+```bash
+# Open in VS Code
+code .
+
+# Press Ctrl + Shift + R to run any .dolphin file
+```
+
+### **MCU/Arduino Programming:**
+
+```javascript
+// blink.dolphin
+pin led = pin(13, OUTPUT)
+
+print("🐬 MCU Started!")
+
+loop {
+    led.write(HIGH)
+    sleep(1000)
+    led.write(LOW)
+    sleep(1000)
+}
+```
+
+**Flash to hardware:**
+```bash
+dolphin flash blink.dolphin esp32 COM3
 ```
 
 ---
@@ -144,14 +222,26 @@ println("🚀 Live at http://localhost:8080")
 
 ---
 
-## 📖 Documentation Index
+## 📖 Documentation
 
+### **Getting Started:**
+* 📄 [START_HERE.md](START_HERE.md) - Quick start guide (Begin here!)
+* 📝 [USAGE_GUIDE.md](USAGE_GUIDE.md) - Complete syntax reference
+* 💻 [VS-CODE-GUIDE.md](VS-CODE-GUIDE.md) - VS Code setup & shortcuts
+* 🐛 [WHY_IT_BREAKS.md](WHY_IT_BREAKS.md) - Troubleshooting guide
+
+### **Advanced Topics:**
 * 📘 [Language Tutorial & Syntax Guide](docs/tutorial.md)
 * 🎨 [Dolphin UB (Universal Blocks & Dynamic UI)](docs/TUTORIAL_FULLSTACK_WEB.md)
-* 📡 [Titan Protocol Specification & Multi-Platform SDKs](docs/titan_protocol.md)
-* ⚡ [Installation & Automated Toolchain Setup](docs/INSTALL.md)
-* 🔌 [Hardware, Drivers & Microcontroller Flashing](docs/mcu.md)
-* 💻 [CLI Reference & Slash Commands](docs/COMMANDS.md)
+* 📡 [Titan Protocol Specification](docs/titan_protocol.md)
+* 🔌 [MCU/Arduino Programming](MCU-GUIDE.md)
+* ⚡ [Speed Optimization](SPEED-TIPS.md)
+
+### **Nepali Guides (नेपाली):**
+* 📄 [सजिलो-तरिका.txt](सजिलो-तरिका.txt) - Simple guide
+* 💻 [VS-CODE-NEPALI.txt](VS-CODE-NEPALI.txt) - VS Code guide
+* 🔧 [MCU-नेपाली.txt](MCU-नेपाली.txt) - Arduino guide
+* ⚡ [छिटो-बनाउने.txt](छिटो-बनाउने.txt) - Speed tips
 
 ---
 
