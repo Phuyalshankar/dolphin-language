@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ne">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🐬 Dolphin Language - सजिलो Guide</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        .container {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+        }
+        h1 {
+            text-align: center;
+            font-size: 3em;
+            margin-bottom: 10px;
+        }
+        h2 {
+            color: #ffd700;
+            border-bottom: 2px solid #ffd700;
+            padding-bottom: 10px;
+            margin-top: 30px;
+        }
+        .method {
+            background: rgba(0,0,0,0.3);
+            border-left: 4px solid #4ade80;
+            padding: 20px;
+            margin: 15px 0;
+            border-radius: 8px;
+        }
+        .method h3 {
+            color: #4ade80;
+            margin-top: 0;
+        }
+        .command {
+            background: #1e293b;
+            padding: 15px;
+            border-radius: 8px;
+            font-family: 'Consolas', monospace;
+            margin: 10px 0;
+            border-left: 3px solid #22d3ee;
+        }
+        .tip {
+            background: rgba(255, 215, 0, 0.2);
+            border-left: 4px solid #ffd700;
+            padding: 15px;
+            margin: 15px 0;
+            border-radius: 8px;
+        }
+        .easy {
+            text-align: center;
+            font-size: 1.5em;
+            color: #4ade80;
+            margin: 30px 0;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🐬 Dolphin Language</h1>
+        <p style="text-align: center; font-size: 1.2em;">सबैभन्दा सजिलो तरिका</p>
+
+        <h2>🎯 Desktop Shortcuts (सबैभन्दा सजिलो!)</h2>
+        <div class="method">
+            <h3>✅ Dolphin Demo</h3>
+            <p>Desktop मा यो icon double-click गर्नुहोस् → Demo program चल्छ</p>
+        </div>
+        <div class="method">
+            <h3>✅ Dolphin REPL</h3>
+            <p>Desktop मा यो icon double-click गर्नुहोस् → Interactive coding शुरू हुन्छ</p>
+        </div>
+
+        <h2>📝 आफ्नो Program चलाउन</h2>
+        
+        <div class="method">
+            <h3>तरिका १: Drag & Drop (एकदम सजिलो!)</h3>
+            <p>1. आफ्नो <code>.dolphin</code> file बनाउनुहोस्</p>
+            <p>2. <code>run.bat</code> मा drag गरेर drop गर्नुहोस्</p>
+            <p>3. Done! 🎉</p>
+        </div>
+
+        <div class="method">
+            <h3>तरिका २: Batch Files</h3>
+            <p><code>d:\dolphin-cpp\</code> मा यी files छन्:</p>
+            <div class="command">
+                run-demo.bat    ← Demo चलाउन double-click
+                run.bat         ← कुनै पनि file चलाउन
+                dolphin-repl.bat ← Interactive mode
+                fix.bat         ← बिग्रियो भने चलाउनुहोस्
+            </div>
+        </div>
+
+        <div class="method">
+            <h3>तरिका ३: Right-click Context Menu</h3>
+            <p>आफ्नो <code>.dolphin</code> file मा right-click → "Open with" → "run.bat" select गर्नुहोस्</p>
+        </div>
+
+        <div class="easy">
+            🚀 यति सजिलो! कुनै command टाइप गर्नुपर्दैन!
+        </div>
+
+        <h2>💡 Example Program</h2>
+        <div class="command">
+println("नमस्ते Dolphin!")
+
+var name = "Shankar"
+var age = 25
+
+println("Name: " + name)
+println("Age: " + age)
+
+fn add(a, b) {
+    return a + b
+}
+
+println("10 + 20 = " + add(10, 20))
+        </div>
+        <p>यो code <code>myprogram.dolphin</code> मा save गर्नुहोस् र <code>run.bat</code> मा drag गर्नुहोस्!</p>
+
+        <h2>🔧 यदि केहि बिग्रियो भने</h2>
+        <div class="tip">
+            <strong>एउटै solution:</strong> <code>fix.bat</code> double-click गर्नुहोस्!<br>
+            सबै automatic fix हुन्छ।
+        </div>
+
+        <h2>📚 थप जान्न चाहनुहुन्छ?</h2>
+        <div class="method">
+            <p>📄 <strong>सजिलो-तरिका.txt</strong> - Nepali मा simple guide</p>
+            <p>📄 <strong>USAGE_GUIDE.md</strong> - Complete syntax reference</p>
+            <p>📄 <strong>demo_app.dolphin</strong> - Example code हेर्नुहोस्</p>
+        </div>
+
+        <div class="easy">
+            ✨ Happy Coding! ✨
+        </div>
+    </div>
+</body>
+</html>

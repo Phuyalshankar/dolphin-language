@@ -1,0 +1,12 @@
+# Prevent Git from corrupting line endings
+*.hpp text eol=lf
+*.cpp text eol=lf
+*.h text eol=lf
+*.c text eol=lf
+*.dolphin text eol=lf
+
+# Binaries
+*.exe binary
+*.dll binary
+*.so binary
+*.dylib binary

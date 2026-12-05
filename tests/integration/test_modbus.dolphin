@@ -1,0 +1,24 @@
+# Test Dolphin Native Modbus RTU (RS-485) and Modbus TCP Driver
+
+print("--- Testing Modbus RTU & TCP Industrial Driver ---")
+
+# 1. Modbus RTU Serial (RS-485)
+var rtu = Modbus.RTU(9600, 17, 16)
+
+# Read Holding Registers (Slave 1, Address 0, Count 3) -> e.g. Voltage, Current, Frequency
+var regs = rtu.readHoldingRegisters(1, 0, 3)
+print("Slave 1 Registers: " + regs)
+
+# Write Single Register (Slave 1, Address 10, Value 1500 RPM)
+var wRes = rtu.writeSingleRegister(1, 10, 1500)
+print("Write Register Success: " + wRes)
+
+# Read & Write Discrete Coils (Relays)
+var coils = rtu.readCoils(1, 0, 2)
+print("Slave 1 Coils: " + coils)
+rtu.writeSingleCoil(1, 5, true)
+
+# 2. Modbus TCP over Ethernet / WiFi Gateway
+var tcp = Modbus.TCP("192.168.1.200", 502)
+var tcpRegs = tcp.readHoldingRegisters(2, 100, 2)
+print("Modbus TCP Registers: " + tcpRegs)

@@ -1,0 +1,27 @@
+# Test toHex, toBin, toBcd for 7-Segment and Digital Electronics in Dolphin
+
+print("--- Test 1: toHex() ---")
+var num1 = 255
+print("255 toHex: " + num1.toHex())
+print("255 toHex(4 width): " + num1.toHex(4))
+
+print("--- Test 2: toBin() ---")
+var num2 = 13
+print("13 toBin: " + num2.toBin())
+print("13 toBin(8 width): " + num2.toBin(8))
+
+print("--- Test 3: toBcd() ---")
+# Decimal 45 -> BCD: (4 << 4) | 5 = 0x45 = 69
+var num3 = 45
+var bcdVal = num3.toBcd()
+print("45 toBcd integer: " + bcdVal)
+print("45 toBcd in Hex display: " + bcdVal.toHex(2))
+
+print("--- Test 4: Seven Segment Digit Table Mapping ---")
+var digits = count(0, 9)
+var bcdDigits = digits.map(fn(d) {
+    return d.toBcd().toHex(2)
+})
+print("BCD Digits: " + bcdDigits)
+
+print("--- Conversions Test Passed ---")

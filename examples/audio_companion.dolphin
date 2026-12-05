@@ -1,0 +1,12 @@
+# 🐬 Audio & Voice Companion Example
+print("--- Dolphin Audio & Voice Companion ---")
+
+# 1. System Female Voice Speech
+print("Playing voice audio clip...")
+Audio.speak("Namaste Shankar! Welcome to Dolphin Programming Language. Happy Coding!", "female")
+
+# 2. System Beep Alert
+print("Playing audio beep alert...")
+Audio.beep()
+
+print("Voice companion finished successfully!")

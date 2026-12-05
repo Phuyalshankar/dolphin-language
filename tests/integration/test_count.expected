@@ -1,0 +1,33 @@
+--- Test 1: count(to, callback) ---
+i: 0
+i: 1
+i: 2
+i: 3
+i: 4
+i: 5
+--- Test 2: count(from, to, callback) ---
+val: 10
+val: 11
+val: 12
+val: 13
+--- Test 3: count(from, to, step, callback) with Step Jump +5 ---
+jump: 0
+jump: 5
+jump: 10
+jump: 15
+jump: 20
+--- Test 4: Reverse countdown (5 down to 1) ---
+down: 5
+down: 4
+down: 3
+down: 2
+down: 1
+--- Test 5: Auto-reverse count(from > to) ---
+auto-down: 3
+auto-down: 2
+auto-down: 1
+auto-down: 0
+--- Test 6: count() without callback returns Array ---
+Array 0-4: null
+Array with step 5: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+Array countdown: [0, 1, 2, 3, 4, 5]

@@ -1,0 +1,23 @@
+--- Complex Data Processing Test ---
+1. Filtering completed transactions with amount > 50:
+  Tx ID: 1, Category: Electronics, Amount: 150
+  Tx ID: 4, Category: Clothing, Amount: 120
+  Tx ID: 5, Category: Groceries, Amount: 75
+
+2. Identifying odd/even amounts:
+  Amount 150 is Even
+  Amount 45 is Odd
+  Amount 300 is Even
+  Amount 120 is Even
+  Amount 75 is Odd
+
+3. Grouping transactions by category:
+  Category: 
+  Category: Clothing
+    - Tx ID 4: 120
+  Category: Electronics
+    - Tx ID 1: 150
+    - Tx ID 3: 300
+  Category: Groceries
+    - Tx ID 2: 45
+    - Tx ID 5: 75

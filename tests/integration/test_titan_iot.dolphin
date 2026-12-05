@@ -1,0 +1,24 @@
+# Test Titan IoT Serial Server Simulation
+
+import Titan from "titan-iot"
+
+print("--- Starting PC Server Mock ---")
+var server = Titan.SerialServer("COM1", 9600)
+
+server.on("register", fn(ctx) {
+    print("PC: MCU connected via Serial! Ext: " + ctx.senderExt)
+})
+server.on("invite", fn(ctx) {
+    print("PC: Received Call Invite from MCU! Media: " + ctx.payload)
+    ctx.reply(0x11, "ACCEPTED")
+})
+server.on("videoFrame", fn(ctx) {
+    print("PC: Received Data Frame from MCU: " + ctx.payload)
+})
+
+print("--- Starting MCU Simulator Mock ---")
+# On actual Proteus, you would pass hardware Serial
+# Here, we just print instructions on how to use it in Proteus
+print("To use in Proteus, run this on your MCU:")
+print("var iot = Titan(Serial, 9600, 101)")
+print("iot.call(102, \"SENSOR_DATA: 45.2\")")

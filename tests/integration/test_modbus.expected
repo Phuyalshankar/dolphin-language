@@ -1,0 +1,10 @@
+--- Testing Modbus RTU & TCP Industrial Driver ---
+[Modbus RTU Client] Read Holding Registers from: Serial (Baud:9600, TX:17, RX:16), Slave: 1, Addr: 0, Qty: 3
+Slave 1 Registers: [100, 115, 130]
+[Modbus RTU Client] Write Single Register to: Serial (Baud:9600, TX:17, RX:16), Slave: 1, Addr: 10, Value: 1500
+Write Register Success: true
+[Modbus RTU Client] Read Coils from: Serial (Baud:9600, TX:17, RX:16), Slave: 1, Addr: 0, Qty: 2
+Slave 1 Coils: [true, false]
+[Modbus RTU Client] Write Single Coil to: Serial (Baud:9600, TX:17, RX:16), Slave: 1, Addr: 5, Value: true
+[Modbus TCP Client] Read Holding Registers from: 192.168.1.200:502, Slave: 2, Addr: 100, Qty: 2
+Modbus TCP Registers: [100, 115]

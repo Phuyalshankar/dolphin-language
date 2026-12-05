@@ -1,0 +1,7 @@
+--- Test 1: HTML Page as a Live Component Variable ---
+Rendered Component Output:
+<html><body><h1>Smart Factory Portal</h1><p class='bg-dark text-light'>Status: Online</p><ul><li>ESP32 Node 1</li><li>ESP32 Node 2</li><li>Relay Controller</li></ul></body></html>
+--- Test 2: Override State at Render Time ---
+Light Mode Component Output:
+<html><body><h1>Smart Factory Portal</h1><p class='bg-light text-dark'>Status: Maintenance</p><ul><li>ESP32 Node 1</li><li>ESP32 Node 2</li><li>Relay Controller</li></ul></body></html>
+--- UI Component Magic Test Passed Successfully ---

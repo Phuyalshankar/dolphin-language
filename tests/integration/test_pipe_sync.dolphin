@@ -1,0 +1,28 @@
+# Test pipe() and sync() in Dolphin
+
+print("--- Test 1: pipe() Function ---")
+var rawNumber = 50
+var transformed = pipe(
+    rawNumber,
+    fn(n) { return n * 2 },
+    fn(n) { return n + 13 }
+)
+print("Piped transformation: " + transformed)
+
+print("--- Test 2: Pipe Operator (|>) ---")
+var pipeOpResult = 20 |> fn(x) { return x + 5 } |> fn(x) { return x * 3 }
+print("Pipe operator result: " + pipeOpResult)
+
+print("--- Test 3: sync() Auto-Retry & Fallback ---")
+var syncSuccess = sync(fn() {
+    return "API response OK"
+}, {"retry": 3, "delay": 10})
+print("Sync success result: " + syncSuccess)
+
+var syncFallback = sync(fn() {
+    # Intentionally fail to trigger fallback
+    throw "Network timeout"
+}, {"retry": 2, "delay": 10, "fallback": "Fallback cached data"})
+print("Sync fallback result: " + syncFallback)
+
+print("--- Pipe & Sync Test Passed ---")

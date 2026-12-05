@@ -1,0 +1,16 @@
+println("==================================================")
+println("🐬 DOLPHIN CHIP & BOARD TELEMETRY TEST")
+println("==================================================")
+
+var chip = Board.chip()
+println("🔬 Chip Model:   " + chip.formatted)
+println("⚙️ Architecture: " + chip.arch)
+println("🔋 Voltage:      " + chip.voltage)
+println("🧩 Board:        " + chip.board)
+
+println("\n📊 Full Board Hardware Map:")
+println(JSON.stringify(chip))
+
+println("\n⏱️ System Uptime from Board:")
+println(Board.uptime().formatted)
+println("==================================================")

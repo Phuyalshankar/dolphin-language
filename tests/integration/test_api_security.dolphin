@@ -1,0 +1,31 @@
+# Test Dolphin Native REST API Suite: CORS, Rate Limiting, PUT, and DELETE
+
+print("--- Testing API Security: CORS, Rate Limiting & REST Methods ---")
+
+var app = HTTP()
+
+# 1. Enable Global CORS Header Injection
+app.cors(true)
+
+# 2. Configure In-Memory Rate Limiting (e.g. max 50 requests per 60 seconds)
+app.rateLimit(50, 60)
+
+# 3. Native Full REST Endpoints (GET, POST, PUT, DELETE)
+app.get("/api/users", fn(req, res) {
+    res.json([{"id": 1, "name": "Shankar"}])
+})
+
+app.post("/api/users", fn(req, res) {
+    res.status(201)
+    res.json({"status": "created", "user": req.body})
+})
+
+app.put("/api/users/:id", fn(req, res) {
+    res.json({"status": "updated", "id": req.params["id"], "changes": req.body})
+})
+
+app.del("/api/users/:id", fn(req, res) {
+    res.json({"status": "deleted", "id": req.params["id"]})
+})
+
+print("API Engine Initialized with CORS and Rate Limiting!")

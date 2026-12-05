@@ -1,0 +1,9 @@
+--- Functional Array Methods Test ---
+Original numbers: [1, 2, 3, 4, 5]
+Doubled (map 1-arg): [2, 4, 6, 8, 10]
+Indexed (map 2-arg): ["1 at index 0", "2 at index 1", "3 at index 2", "4 at index 3", "5 at index 4"]
+Evens (filter): [2, 4]
+Find first > 3: 4
+FindOne == 2: null
+
+--- Iterating with forEach ---

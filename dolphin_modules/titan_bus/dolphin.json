@@ -1,0 +1,8 @@
+{
+  "name": "titan_bus",
+  "version": "2.0.0",
+  "description": "Ultra-Micro Cyber-Physical Fieldbus Module for Dolphin C++",
+  "author": "Danphe Team",
+  "include": "include",
+  "dependencies": []
+}

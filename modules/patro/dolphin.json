@@ -1,0 +1,9 @@
+{
+  "name": "@dolphin/patro",
+  "version": "1.0.0",
+  "description": "Bikram Sambat Nepali Calendar, Tithi, Miti and Time calculation engine for Dolphin Language",
+  "author": "Phuyalshankar",
+  "license": "MIT",
+  "main": "include/patro.hpp",
+  "includes": ["include"]
+}

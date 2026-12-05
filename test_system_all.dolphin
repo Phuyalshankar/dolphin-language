@@ -1,0 +1,29 @@
+println("==================================================")
+println("🐬 DOLPHIN NATIVE HARDWARE DIAGNOSTICS TEST")
+println("==================================================")
+
+var ram = System.ram()
+println("🧠 RAM:       " + ram.formatted)
+
+var storage = System.storage()
+println("💾 Storage:   " + storage.formatted)
+
+var cpu = System.cpu()
+println("⚡ CPU Load:  " + cpu.formatted)
+
+var uptime = System.uptime()
+println("⏱️ Uptime:    " + uptime.formatted)
+
+var temp = System.temp()
+println("🌡️ Temp:      " + temp.formatted)
+
+var info = System.info()
+println("🖥️ Platform:  " + info.os + " | Runtime: " + info.runtime)
+
+var chip = System.chip()
+println("🔬 Silicon:   " + chip.formatted)
+
+println("\n📊 --- COMPLETE SYSTEM SNAPSHOT [System.all()] ---")
+var allMetrics = System.all()
+println(JSON.stringify(allMetrics))
+println("==================================================")

@@ -1,0 +1,36 @@
+# Test UI.page() Component & Variable Magic in Dolphin
+
+print("--- Test 1: HTML Page as a Live Component Variable ---")
+var templateStr = "<html><body><h1>{{title}}</h1><p class='{{theme_class}}'>Status: {{status}}</p><ul>{{loop devices as dev}}<li>{{dev}}</li>{{endloop}}</ul></body></html>"
+
+# 1. Create UI Component Variable
+var HomePage = UI.page(templateStr)
+
+# 2. Bind State directly
+HomePage.bind({
+    "title": "Smart Factory Portal",
+    "theme": "dark",
+    "status": "Online",
+    "devices": ["ESP32 Node 1", "ESP32 Node 2", "Relay Controller"]
+})
+
+# 3. Apply Conditional Business Logic via .when()
+HomePage.when(fn(state) {
+    if (state["theme"] == "dark") {
+        state["theme_class"] = "bg-dark text-light"
+    } else {
+        state["theme_class"] = "bg-light text-dark"
+    }
+})
+
+# 4. Render HTML directly from the variable
+var outputHtml = HomePage.render()
+print("Rendered Component Output:")
+print(outputHtml)
+
+print("--- Test 2: Override State at Render Time ---")
+var lightOutput = HomePage.render({"theme": "light", "status": "Maintenance"})
+print("Light Mode Component Output:")
+print(lightOutput)
+
+print("--- UI Component Magic Test Passed Successfully ---")

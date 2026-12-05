@@ -1,0 +1,77 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    // ── Debug the Dolphin compiler itself (GDB) ────────────────────────────────
+    {
+      "name": "Debug: Dolphin Compiler (GDB)",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/dolphin",
+      "args": ["run", "${workspaceFolder}/test.dolphin"],
+      "stopAtEntry": false,
+      "cwd": "${workspaceFolder}",
+      "environment": [],
+      "externalConsole": false,
+      "MIMode": "gdb",
+      "setupCommands": [
+        {
+          "description": "Enable pretty-printing for gdb",
+          "text": "-enable-pretty-printing",
+          "ignoreFailures": true
+        },
+        {
+          "description": "Set disassembly flavor to Intel",
+          "text": "-gdb-set disassembly-flavor intel",
+          "ignoreFailures": true
+        }
+      ],
+      "preLaunchTask": "Dolphin: Build Compiler",
+      "miDebuggerPath": "/usr/bin/gdb",
+      "logging": { "engineLogging": false }
+    },
+    // ── Debug with a specific .dolphin file ───────────────────────────────────
+    {
+      "name": "Debug: Run Current .dolphin File",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/dolphin",
+      "args": ["run", "${file}"],
+      "stopAtEntry": false,
+      "cwd": "${workspaceFolder}",
+      "environment": [
+        { "name": "DOLPHIN_VERBOSE", "value": "1" }
+      ],
+      "externalConsole": false,
+      "MIMode": "gdb",
+      "miDebuggerPath": "/usr/bin/gdb",
+      "preLaunchTask": "Dolphin: Build Compiler"
+    },
+    // ── Windows — LLDB / CodeLLDB ─────────────────────────────────────────────
+    {
+      "name": "Debug: Dolphin Compiler (LLDB / Windows)",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/dolphin.exe",
+      "args": ["run", "${workspaceFolder}/test.dolphin"],
+      "stopAtEntry": false,
+      "cwd": "${workspaceFolder}",
+      "environment": [],
+      "console": "integratedTerminal",
+      "preLaunchTask": "Dolphin: Build Compiler"
+    },
+    // ── macOS — LLDB ──────────────────────────────────────────────────────────
+    {
+      "name": "Debug: Dolphin Compiler (LLDB / macOS)",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/dolphin",
+      "args": ["run", "${workspaceFolder}/test.dolphin"],
+      "stopAtEntry": false,
+      "cwd": "${workspaceFolder}",
+      "environment": [],
+      "externalConsole": false,
+      "MIMode": "lldb",
+      "preLaunchTask": "Dolphin: Build Compiler"
+    }
+  ]
+}

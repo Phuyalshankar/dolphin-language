@@ -1,0 +1,48 @@
+{
+  "configurations": [
+    {
+      "name": "Linux",
+      "includePath": [
+        "${workspaceFolder}",
+        "${workspaceFolder}/runtime",
+        "/usr/include",
+        "/usr/local/include"
+      ],
+      "defines": [],
+      "compilerPath": "/usr/bin/g++",
+      "cStandard": "c17",
+      "cppStandard": "c++17",
+      "intelliSenseMode": "linux-gcc-x64",
+      "compileCommands": "${workspaceFolder}/compile_commands.json"
+    },
+    {
+      "name": "macOS",
+      "includePath": [
+        "${workspaceFolder}",
+        "${workspaceFolder}/runtime",
+        "/usr/local/include",
+        "/opt/homebrew/include"
+      ],
+      "defines": [],
+      "compilerPath": "/usr/bin/g++",
+      "cStandard": "c17",
+      "cppStandard": "c++17",
+      "intelliSenseMode": "macos-gcc-x64"
+    },
+    {
+      "name": "Windows (MSYS2/MinGW)",
+      "includePath": [
+        "${workspaceFolder}",
+        "${workspaceFolder}/runtime",
+        "C:/msys64/ucrt64/include",
+        "C:/msys64/ucrt64/include/c++/14.2.0"
+      ],
+      "defines": ["_WIN32", "_WIN64", "UNICODE"],
+      "compilerPath": "C:/msys64/ucrt64/bin/g++.exe",
+      "cStandard": "c17",
+      "cppStandard": "c++17",
+      "intelliSenseMode": "windows-gcc-x64"
+    }
+  ],
+  "version": 4
+}

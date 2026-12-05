@@ -1,0 +1,140 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-all:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: linux-x64
+            binary: dolphin
+            artifact: dolphin-linux-x64
+
+          - os: macos-latest
+            name: macos-arm64
+            binary: dolphin
+            artifact: dolphin-macos-arm64
+
+          - os: windows-latest
+            name: windows-x64
+            binary: dolphin.exe
+            artifact: dolphin-windows-x64.exe
+            shell: msys2
+
+    runs-on: ${{ matrix.os }}
+
+    defaults:
+      run:
+        shell: ${{ matrix.shell == 'msys2' && 'msys2 {0}' || 'bash' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup MSYS2 (Windows only)
+        if: matrix.os == 'windows-latest'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            make
+
+      - name: Install g++ (macOS)
+        if: matrix.os == 'macos-latest'
+        run: brew install gcc make
+
+      - name: Build (Release)
+        run: make RELEASE=1 -j4 dolphin
+
+      - name: Rename binary
+        run: mv ${{ matrix.binary }} ${{ matrix.artifact }}
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.artifact }}
+
+  publish-release:
+    needs: build-all
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+
+      - name: Create archives
+        run: |
+          # Linux tarball with runtime headers
+          mkdir -p dist/dolphin-linux-x64
+          cp dolphin-linux-x64 dist/dolphin-linux-x64/dolphin
+          cp dolphin_runtime.hpp dolphin_hardware_runtime.hpp dist/dolphin-linux-x64/
+          cp -r runtime dist/dolphin-linux-x64/
+          cp install.sh README.md INSTALL.md dist/dolphin-linux-x64/
+          chmod +x dist/dolphin-linux-x64/dolphin dist/dolphin-linux-x64/install.sh
+          tar -czf dolphin-linux-x64.tar.gz -C dist dolphin-linux-x64
+
+          # macOS tarball
+          mkdir -p dist/dolphin-macos-arm64
+          cp dolphin-macos-arm64 dist/dolphin-macos-arm64/dolphin
+          cp dolphin_runtime.hpp dolphin_hardware_runtime.hpp dist/dolphin-macos-arm64/
+          cp -r runtime dist/dolphin-macos-arm64/
+          cp install.sh README.md INSTALL.md dist/dolphin-macos-arm64/
+          chmod +x dist/dolphin-macos-arm64/dolphin dist/dolphin-macos-arm64/install.sh
+          tar -czf dolphin-macos-arm64.tar.gz -C dist dolphin-macos-arm64
+
+          # Windows zip
+          mkdir -p dist/dolphin-windows-x64
+          cp dolphin-windows-x64.exe dist/dolphin-windows-x64/dolphin.exe
+          cp dolphin_runtime.hpp dolphin_hardware_runtime.hpp dist/dolphin-windows-x64/
+          cp -r runtime dist/dolphin-windows-x64/
+          cp install-windows.ps1 README.md INSTALL.md dist/dolphin-windows-x64/
+          cd dist && zip -r ../dolphin-windows-x64.zip dolphin-windows-x64 && cd ..
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Dolphin ${{ github.ref_name }}"
+          body: |
+            ## 🐬 Dolphin Language ${{ github.ref_name }}
+
+            ### Install
+
+            **Linux / macOS:**
+            ```bash
+            curl -fsSL https://raw.githubusercontent.com/Phuyalshankar/dolphin-language/main/install.sh | bash
+            ```
+
+            **Windows (PowerShell):**
+            ```powershell
+            irm https://raw.githubusercontent.com/Phuyalshankar/dolphin-language/main/install-windows.ps1 | iex
+            ```
+
+            Or download the binary below and add it to your PATH.
+
+            ### Downloads
+            | Platform | File |
+            |----------|------|
+            | Linux x64  | `dolphin-linux-x64.tar.gz` |
+            | macOS ARM64 | `dolphin-macos-arm64.tar.gz` |
+            | Windows x64 | `dolphin-windows-x64.zip` |
+
+            See [INSTALL.md](INSTALL.md) for full installation instructions.
+          files: |
+            dolphin-linux-x64.tar.gz
+            dolphin-macos-arm64.tar.gz
+            dolphin-windows-x64.zip
+          draft: false
+          prerelease: ${{ contains(github.ref_name, '-beta') || contains(github.ref_name, '-rc') }}

@@ -1,0 +1,46 @@
+# Test Dolphin Self-Flow Class System (Toy-Block + Auto-Chaining + Pipe)
+
+# 1. Class definition with primary constructor & default values
+class Drone(name, speed=10, height=0) {
+    fn takeoff(h) {
+        height = h
+        print(name + " flying at " + height + "m, speed: " + speed)
+    }
+
+    fn boost(extra) {
+        speed += extra
+        print(name + " boosted speed to " + speed)
+    }
+
+    fn land() {
+        height = 0
+        print(name + " landed safely")
+    }
+}
+
+print("--- Test 1: Class Instantiation with Defaults ---")
+var d1 = Drone("Eagle-1")
+print("Name: " + d1.name + ", Speed: " + d1.speed + ", Height: " + d1.height)
+
+print("--- Test 2: Auto-Chaining (.takeoff().boost().land()) ---")
+d1.takeoff(50).boost(15).land()
+print("Final Drone state -> height: " + d1.height + ", speed: " + d1.speed)
+
+print("--- Test 3: Class Pipeline Method (.pipe) ---")
+class Transformer() {
+    fn multiply(val) {
+        return val * 2
+    }
+    fn addVat(val) {
+        return val * 1.13
+    }
+    fn roundVal(val) {
+        return Math.round(val)
+    }
+}
+
+var t = Transformer()
+var pipeResult = t.pipe(100, "multiply", "addVat", "roundVal")
+print("Pipe transformed result: " + pipeResult)
+
+print("--- Self-Flow Class System Test Passed ---")

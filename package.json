@@ -1,0 +1,17 @@
+{
+  "name": "dolphin-language",
+  "version": "1.0.0",
+  "description": "Dolphin IoT & Embedded Application",
+  "main": "src/main.dolphin",
+  "scripts": {
+    "start": "dolphin run src/main.dolphin",
+    "hex": "dolphin hex src/main.dolphin uno"
+  },
+  "dependencies": {
+    "@dolphin/patro": "latest",
+    "@dolphin/data": "latest",
+        "@dolphin/mcu": "latest",
+    "@dolphin/ub": "latest",
+    "@dolphin/web": "latest",
+    "dht11": "latest"}
+}

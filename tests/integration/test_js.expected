@@ -1,0 +1,38 @@
+--- Math Library Test ---
+Math.PI: 3.141593
+re:Random float \(0-10\): \d+\.\d+
+re:Math.floor\(r\): \d+
+Math.round(5.6): 6
+Math.abs(-42): 42
+Math.pow(2, 8): 256
+
+--- String Methods Test ---
+Original string: apple,banana,cherry,grape
+Length of string: 25
+Uppercase: APPLE,BANANA,CHERRY,GRAPE
+Fruits split array: ["apple", "banana", "cherry", "grape"]
+Fruits length: 4
+
+--- Array Methods Test ---
+After push: ["apple", "banana", "cherry", "grape", "mango"]
+After push length: 5
+Popped: mango
+After pop: ["apple", "banana", "cherry", "grape"]
+Joined: apple - banana - cherry - grape
+Index of banana: 1
+Index of unknown: -1
+
+--- Objects & JSON Test ---
+Original Object representation:
+{"name": "Dolphin Core", "tags": ["simple", "cross-platform"], "version": 1.1}
+Accessing object keys:
+Name: Dolphin Core
+Version: 1.1
+First Tag: simple
+After modification:
+{"active": true, "name": "Dolphin Core", "tags": ["simple", "cross-platform", "native"], "version": 1.1}
+Object keys list: ["active", "name", "tags", "version"]
+Has 'version' key: true
+Has 'unknown' key: false
+JSON.stringify output:
+{"active": true, "name": "Dolphin Core", "tags": ["simple", "cross-platform", "native"], "version": 1.1}

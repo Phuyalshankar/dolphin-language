@@ -1,0 +1,134 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Dolphin",
+  "scopeName": "source.dolphin",
+  "fileTypes": ["dolphin"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#keywords" },
+    { "include": "#constants" },
+    { "include": "#numbers" },
+    { "include": "#functions" },
+    { "include": "#pin_declaration" },
+    { "include": "#operators" },
+    { "include": "#identifiers" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        { "name": "comment.line.hash.dolphin", "match": "#.*$" },
+        {
+          "name": "comment.block.dolphin",
+          "begin": "/\\*", "end": "\\*/",
+          "captures": { "0": { "name": "punctuation.definition.comment.dolphin" } }
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.dolphin",
+          "begin": "\"", "end": "\"",
+          "patterns": [
+            { "name": "constant.character.escape.dolphin", "match": "\\\\." },
+            { "name": "variable.other.interpolation.dolphin", "match": "\\{[^}]+\\}" }
+          ]
+        },
+        {
+          "name": "string.quoted.single.dolphin",
+          "begin": "'", "end": "'",
+          "patterns": [{ "name": "constant.character.escape.dolphin", "match": "\\\\." }]
+        },
+        {
+          "name": "string.template.dolphin",
+          "begin": "`", "end": "`",
+          "patterns": [
+            { "name": "variable.other.template-expression.dolphin", "match": "\\$\\{[^}]+\\}" },
+            { "name": "constant.character.escape.dolphin", "match": "\\\\." }
+          ]
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.dolphin",
+          "match": "\\b(if|else|loop|in|break|continue|return|match|try|catch|finally|throw|async|await)\\b"
+        },
+        {
+          "name": "keyword.declaration.dolphin",
+          "match": "\\b(fn|var|const|pin|import|export|class|new|delete|typeof|instanceof)\\b"
+        },
+        {
+          "name": "keyword.operator.word.dolphin",
+          "match": "\\b(and|or|not|is)\\b"
+        },
+        {
+          "name": "support.class.dolphin",
+          "match": "\\b(Pin|Port|BitPort|File|JSON|Math|Date|Patro|NepaliDate|Miti|DB|Mongo|MongoDB|Sleep|EventLoop|Timer|HTTP|TCP|WebSocket|Titan|WiFi|Bluetooth|Zigbee|CAN|Modbus|PLC|RTSP|SIP|HL7|GPS|SDCard|SD|Sensor|GPIO|UI|UB|DolphinUB|DolphinCSS|System|Sys|Board|Chip|MCU|Security|Matrix|ML|Template|Object|Audio)\\b"
+        },
+        {
+          "name": "support.function.builtin.dolphin",
+          "match": "\\b(print|println|input|sleep|len|type|str|int|float|bool|list|range|count|watch|pulse|pipe|sync|aja|aaja|miti|gate|bar|samaya|mahina|barsa|nepali|toHex|toBin|toBcd|keys|values|entries|push|pop|shift|unshift|splice|slice|indexOf|includes|reverse|sort|sortBy|join|flat|map|filter|reduce|forEach|some|every|find|findIndex|trim|upper|lower|starts_with|ends_with|contains|replace|format|parseInt|parseFloat|isEven|isOdd|read|write|exists|open|close|connect|listen|send|recv|emit|on|off|once|setTimeout|setInterval|clearTimeout|clearInterval|cors|rateLimit|html|json|status|redirect|file|sendFile|render|TON|TOF|TP|CTU|CTD|stream)\\b"
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.dolphin",
+          "match": "\\b(true|false|null|nil|HIGH|LOW|INPUT|OUTPUT|PIN_INPUT|PIN_OUTPUT|INPUT_PULLUP|PORTA|PORTB|PORTC|PORTD|DDRA|DDRB|DDRC|DDRD|PINA|PINB|PINC|PIND|GPIOA|GPIOB|GPIOC|GPIOD|LED_BUILTIN|MSBFIRST|LSBFIRST|A0|A1|A2|A3|A4|A5|undefined)\\b"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        { "name": "constant.numeric.hex.dolphin",     "match": "\\b0[xX][0-9a-fA-F]+\\b" },
+        { "name": "constant.numeric.binary.dolphin",  "match": "\\b0[bB][01]+\\b" },
+        { "name": "constant.numeric.float.dolphin",   "match": "\\b[0-9]+\\.[0-9]*([eE][+-]?[0-9]+)?\\b" },
+        { "name": "constant.numeric.integer.dolphin", "match": "\\b[0-9]+\\b" }
+      ]
+    },
+    "functions": {
+      "patterns": [
+        {
+          "match": "\\b(fn)\\s+([a-zA-Z_][a-zA-Z0-9_]*)",
+          "captures": {
+            "1": { "name": "keyword.declaration.dolphin" },
+            "2": { "name": "entity.name.function.dolphin" }
+          }
+        },
+        {
+          "match": "\\b([a-zA-Z_][a-zA-Z0-9_]*)\\s*(?=\\()",
+          "captures": { "1": { "name": "entity.name.function.dolphin" } }
+        }
+      ]
+    },
+    "pin_declaration": {
+      "patterns": [
+        {
+          "match": "\\b(pin)\\s+([a-zA-Z_][a-zA-Z0-9_]*)",
+          "captures": {
+            "1": { "name": "keyword.declaration.dolphin" },
+            "2": { "name": "variable.other.pin.dolphin" }
+          }
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        { "name": "keyword.operator.assignment.dolphin",  "match": "(\\+=|-=|\\*=|/=|%=|\\*\\*=|=>|=)" },
+        { "name": "keyword.operator.comparison.dolphin",  "match": "(===|!==|==|!=|<=|>=|<|>)" },
+        { "name": "keyword.operator.arithmetic.dolphin",  "match": "(\\*\\*|\\+\\+|--|\\+|-|\\*|/|%)" },
+        { "name": "keyword.operator.logical.dolphin",     "match": "(&&|\\|\\||!|\\?\\?|\\?)" },
+        { "name": "keyword.operator.bitwise.dolphin",     "match": "(&|\\||\\^|~|<<|>>)" }
+      ]
+    },
+    "identifiers": {
+      "patterns": [
+        { "name": "variable.other.dolphin", "match": "\\b[a-zA-Z_][a-zA-Z0-9_]*\\b" }
+      ]
+    }
+  }
+}

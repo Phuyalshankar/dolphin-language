@@ -1,0 +1,21 @@
+--- String Methods Test ---
+Trimmed: 'Hello Dolphin Language'
+Upper: '  HELLO DOLPHIN LANGUAGE  '
+Lower: '  hello dolphin language  '
+Index of 'Dolphin': 8
+Substring (8, 15): 'Dolphin'
+Split length: 3
+First part: Hello
+Joined parts: Hello-Dolphin-Language
+
+--- Date API Test ---
+Date.now() type: number
+re:Year: \d+
+re:Month: \d+
+re:Day: \d+
+re:Hour: \d+
+re:Minute: \d+
+re:Second: \d+
+re:String representation: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}
+Constant pi: 3.14159
+count: 42, greet: Hello!, active: true

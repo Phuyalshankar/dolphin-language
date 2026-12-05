@@ -1,0 +1,7 @@
+--- Array of Objects Shifting Test ---
+Initial sequence:
+  LED 1 (red): ON
+  LED 2 (green): OFF
+  LED 3 (blue): OFF
+
+After shifting right by 1:

@@ -1,0 +1,28 @@
+println("🐬 Testing Auto DB Creation in Dolphin Language:")
+
+# Remove old db if exists
+if (File.exists("nvr_appliance.db")) {
+    File.remove("nvr_appliance.db")
+}
+
+# 1. Open DB (Auto Creates the file on disk!)
+var db = DB.open("nvr_appliance.db")
+println("1. DB Open called on 'nvr_appliance.db'")
+println("   File exists on disk? " + File.exists("nvr_appliance.db"))
+
+# 2. Insert records
+var alerts = db.collection("alerts")
+alerts.insert({ event: "MOTION", cam: "Gate-1", miti: aja().miti })
+alerts.insert({ event: "FIRE", cam: "ServerRoom", miti: aja().miti })
+
+println("2. Records inserted into 'alerts' collection")
+println("   Total count: " + alerts.count())
+
+# 3. Query records with Arrow Lambda
+var fireAlert = alerts.findOne(x => x.event == "FIRE")
+println("3. Found Fire Alert:")
+println("   Event: " + fireAlert.event + " | Cam: " + fireAlert.cam + " | Miti: " + fireAlert.miti)
+
+# 4. Print raw DB content from disk
+println("\n4. Raw Database File Content on Disk:")
+println(File.read("nvr_appliance.db"))

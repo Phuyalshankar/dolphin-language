@@ -1,0 +1,7 @@
+--- Testing Native SIP / VoIP Telecom Bridge ---
+[SIP Engine] Native SIP/VoIP Trunking Initialized (RFC 3261)
+[var::listen] IN NET.HPP Called with port 80. http_server=false
+SIP Parsed Method: INVITE
+SIP Response Generated: SIP/2.0 200 OK
+
+Content-Length: 0

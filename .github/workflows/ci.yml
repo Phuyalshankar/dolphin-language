@@ -1,0 +1,125 @@
+name: CI — Build & Test
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main]
+  release:
+    types: [created]
+
+jobs:
+  # ── Linux build ─────────────────────────────────────────────────────────────
+  build-linux:
+    name: Build & Test (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y g++ make
+
+      - name: Build
+        run: make -j$(nproc) all
+
+      - name: Run test suite
+        run: python3 run_tests.py
+
+      - name: Smoke test
+        run: |
+          echo 'print("CI OK")' > /tmp/ci_test.dolphin
+          ./dolphin run /tmp/ci_test.dolphin
+
+      - name: Upload Linux binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: dolphin-linux-x64
+          path: dolphin
+          retention-days: 30
+
+  # ── macOS build ─────────────────────────────────────────────────────────────
+  build-macos:
+    name: Build & Test (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: brew install gcc make
+
+      - name: Build
+        run: make -j$(sysctl -n hw.logicalcpu) all
+
+      - name: Smoke test
+        run: |
+          echo 'print("CI OK macOS")' > /tmp/ci_test.dolphin
+          ./dolphin run /tmp/ci_test.dolphin
+
+      - name: Upload macOS binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: dolphin-macos-arm64
+          path: dolphin
+          retention-days: 30
+
+  # ── Windows build ────────────────────────────────────────────────────────────
+  build-windows:
+    name: Build & Test (Windows)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            make
+
+      - name: Build
+        run: make -j4 all
+
+      - name: Run test suite
+        run: python3 run_tests.py
+
+      - name: Smoke test
+        run: |
+          echo 'print("CI OK Windows")' > ci_test.dolphin
+          ./dolphin.exe run ci_test.dolphin
+
+      - name: Upload Windows binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: dolphin-windows-x64
+          path: dolphin.exe
+          retention-days: 30
+
+  # ── Release: attach binaries ─────────────────────────────────────────────────
+  release:
+    name: Publish Release Binaries
+    needs: [build-linux, build-macos, build-windows]
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+
+      - name: Rename for release
+        run: |
+          mv dolphin-linux-x64/dolphin   dolphin-linux-x64
+          mv dolphin-macos-arm64/dolphin dolphin-macos-arm64
+          mv dolphin-windows-x64/dolphin.exe dolphin-windows-x64.exe
+
+      - name: Upload to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dolphin-linux-x64
+            dolphin-macos-arm64
+            dolphin-windows-x64.exe

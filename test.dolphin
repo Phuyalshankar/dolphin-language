@@ -1,0 +1,14 @@
+println("नमस्ते! Dolphin भाषामा स्वागत छ!")
+
+var name = "शंकर"
+var age = 25
+
+println("मेरो नाम: " + name)
+println("मेरो उमेर: " + age)
+
+fn add(a, b) {
+    return a + b
+}
+
+var result = add(10, 20)
+println("१० र २० को जोड: " + result)

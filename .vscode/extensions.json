@@ -1,0 +1,36 @@
+{
+  "recommendations": [
+    // C++ compiler & IntelliSense — needed to work on the Dolphin compiler source
+    "ms-vscode.cpptools",
+    "ms-vscode.cpptools-extension-pack",
+
+    // CMake (if you add CMake support later)
+    "ms-vscode.cmake-tools",
+
+    // Makefile support
+    "ms-vscode.makefile-tools",
+
+    // Better C++ code formatting
+    "llvm-vs-code-extensions.vscode-clangd",
+
+    // Git integration
+    "eamodio.gitlens",
+
+    // General productivity
+    "streetsidesoftware.code-spell-checker",
+    "EditorConfig.EditorConfig",
+
+    // Bracket / indent guides
+    "oderwat.indent-rainbow",
+
+    // Python (for run_tests.py)
+    "ms-python.python",
+
+    // GitHub Actions syntax support
+    "github.vscode-github-actions",
+
+    // Hex viewer (useful for binary output inspection)
+    "slevesque.vscode-hexdump"
+  ],
+  "unwantedRecommendations": []
+}

@@ -1,0 +1,49 @@
+// test_ws.dolphin — Native WebSocket Server Test in Dolphin Language
+print("🌐 Starting Native WebSocket Server (Dolphin Language)...");
+print("   Browser le ws://localhost:8080 ma connect garna milcha!");
+print("");
+
+var PORT = 8080;
+var wss = WebSocket.Server();
+
+wss.on("connection", fn(ws) {
+    print("✅ Browser/Client connected to WebSocket Server!");
+
+    // Send welcome message to connected client
+    ws.send("Hello from Dolphin WebSocket Server!");
+
+    ws.on("message", fn(data) {
+        print("📨 Server received message:", data);
+
+        // Echo back to client
+        var response = "ECHO_BACK: " + data;
+        ws.send(response);
+    })
+
+    ws.on("close", fn() {
+        print("❌ Client disconnected from WebSocket Server");
+    })
+})
+
+wss.listen(PORT);
+
+// Test WS client → server loopback
+setTimeout(fn() {
+    print("\n🔌 Loopback WS Client connecting to ws://127.0.0.1:8080/...");
+    var client = WebSocket.connect("ws://127.0.0.1:8080/");
+
+    client.on("open", fn(ws) {
+        print("✅ WS Client Connected successfully!");
+        ws.send("Hello_from_Dolphin_WS_Client");
+    })
+
+    client.on("message", fn(data) {
+        print("📨 WS Client received response from server:", data);
+        print("\n🎉 WebSocket Test Complete — Dolphin Native WS working!");
+        Process.exit(0);
+    })
+
+    client.on("close", fn() {
+        print("🔌 WS Client disconnected");
+    })
+}, 300)

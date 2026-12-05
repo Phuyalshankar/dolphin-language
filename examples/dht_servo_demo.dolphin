@@ -1,0 +1,31 @@
+# Arduino Library Bridge Example - DHT Sensor + Servo Motor
+# Run on ESP32/Arduino:  dolphin flash dht_servo_demo.dolphin esp32 COM3
+#
+# Libraries needed:
+#   dolphin lib install DHT
+#   dolphin lib install Servo
+
+import lib "DHT"
+import lib "Servo"
+
+# Create sensor object: DHT(pin, type) — DHT22 or DHT11
+var dht = DHT(4, DHT22)
+
+# Create servo object and attach to pin 9
+var myservo = Servo()
+
+dht.begin()
+myservo.attach(9)
+
+loop {
+    var temp = dht.readTemperature()
+    var humidity = dht.readHumidity()
+
+    print("Temp: " + temp + " C  |  Humidity: " + humidity + " %")
+
+    # Rotate servo based on temperature (0-50C -> 0-180 deg)
+    var angle = temp * 3.6
+    myservo.write(angle)
+
+    delay(2000)
+}

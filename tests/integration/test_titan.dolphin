@@ -1,0 +1,72 @@
+// test_titan.dolphin — Native 24-Byte Titan Binary Protocol Test
+print("🚀 Testing Titan 24-Byte Binary Protocol in Dolphin Language...");
+print("Header Size:", Titan.HEADER_SIZE, "bytes | Signature:", Titan.SIGNATURE);
+print("");
+
+// ── 1. Packing & Unpacking ────────────────────────────────────────────────
+var packed = Titan.pack(Titan.CMD.INVITE, 101, 102, "CALL_VIDEO_STREAM");
+var unpacked = Titan.unpack(packed);
+
+if (unpacked.header.cmdType == 16 && unpacked.header.senderExt == 101 && unpacked.header.targetExt == 102 && unpacked.payload == "CALL_VIDEO_STREAM") {
+    print("✅ Binary Pack/Unpack — OK (" + len(packed) + " bytes, cmd=0x10, payload intact)");
+} else {
+    print("❌ Pack/Unpack FAILED");
+}
+
+// ── 2. Server Setup ──────────────────────────────────────────────────────
+var PORT = 9123;
+print("📡 Titan Server starting on port", PORT, "...");
+var server = Titan.Server();
+
+var registeredCount = 0;
+var inviteCount = 0;
+var videoCount = 0;
+
+server.on("register", fn(ctx) {
+    registeredCount = registeredCount + 1;
+    if (registeredCount == 1) {
+        print("📱 [Server] Ext", ctx.senderExt, "registered OK");
+    }
+})
+
+server.on("invite", fn(ctx) {
+    inviteCount = inviteCount + 1;
+    if (inviteCount == 1) {
+        print("📞 [Server] Call Invite: Ext", ctx.senderExt, "→ Ext", ctx.targetExt, "| Media:", ctx.payload);
+    }
+})
+
+server.on("videoFrame", fn(ctx) {
+    videoCount = videoCount + 1;
+    if (videoCount == 1) {
+        print("🎥 [Server] Video Frame from Ext", ctx.senderExt, "| Size:", len(ctx.payload), "bytes");
+    }
+})
+
+server.listen(PORT);
+
+// ── 3. Client Connects ──────────────────────────────────────────────────
+setTimeout(fn() {
+    print("🔌 Titan Client (Ext 101) connecting...");
+    var client = Titan.Client("127.0.0.1", PORT, 101);
+
+    client.on("registered", fn(packet) {
+        print("✅ [Client] Registered with server — sending call invite + video frame...");
+        client.call(102, "video_720p");
+        client.sendVideoFrame(102, "FRAME::RGBA::1280x720::COMPRESSED_DATA_BLOCK_SAMPLE");
+    })
+
+    client.register();
+}, 300)
+
+// ── 4. Summary ─────────────────────────────────────────────────────────
+setTimeout(fn() {
+    print("");
+    print("═══════════════════════════════════════════");
+    print("🎉 Titan 24-Byte Protocol — Test Complete!");
+    print("   Server Register events:", registeredCount);
+    print("   Server Invite events:  ", inviteCount);
+    print("   Server VideoFrame events:", videoCount);
+    print("═══════════════════════════════════════════");
+    Process.exit(0);
+}, 1000)

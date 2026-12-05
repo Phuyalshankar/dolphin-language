@@ -1,0 +1,6 @@
+# Simple arrow test
+print("Testing arrow functions...")
+
+# Test 1: Single param
+dbl = x => x * 2
+print(dbl(5))

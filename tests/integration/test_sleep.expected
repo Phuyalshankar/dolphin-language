@@ -1,0 +1,11 @@
+--- Test 1: Sleep.light(10ms) ---
+Light sleep resumed successfully
+--- Test 2: Sleep.deep(10ms) ---
+Deep sleep resumed successfully
+--- Test 3: Sleep.until(pinTarget) ---
+Wake on interrupt condition verified
+--- Test 4: Sleep.hibernate() ---
+Hibernate mode verified
+--- Test 5: Callable sleep(10ms) ---
+Callable sleep verified
+--- All Power Saving Modes Passed ---

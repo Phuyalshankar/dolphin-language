@@ -1,0 +1,12 @@
+--- Test 1: toHex() ---
+255 toHex: FF
+255 toHex(4 width): 00FF
+--- Test 2: toBin() ---
+13 toBin: 00001101
+13 toBin(8 width): 00001101
+--- Test 3: toBcd() ---
+45 toBcd integer: 69
+45 toBcd in Hex display: 45
+--- Test 4: Seven Segment Digit Table Mapping ---
+BCD Digits: ["00"]
+--- Conversions Test Passed ---

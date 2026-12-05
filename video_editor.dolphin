@@ -1,0 +1,46 @@
+// 🐬 Dolphin Studio Pro — Pure Dolphin Language Video Editor Server
+// Official Dolphin CLI Build: dolphin run video_editor.dolphin
+// Architecture: HTTP.Server → serves views/editor.html → 60FPS Canvas Engine
+
+import "@dolphin/web"
+
+println("=================================================")
+println("  🐬 DOLPHIN STUDIO PRO — Video Editor v2.0     ")
+println("  Powered by Dolphin Language + UB 2.0 Engine   ")
+println("=================================================")
+
+var sys = System.all()
+println("🧠 System: " + sys.chip.formatted)
+
+var app = HTTP.Server()
+app.cors(true)
+
+var EditorPage = UI.page("views/editor.html")
+
+app.get("/", fn(req, res) {
+    res.render(EditorPage, {})
+})
+
+app.get("/danphe/danphe-icons.js", fn(req, res) {
+    res.file("public/danphe/danphe-icons.js")
+})
+
+app.get("/danphe/danphe-ui.css", fn(req, res) {
+    res.file("public/danphe/danphe-ui.css")
+})
+
+app.get("/api/status", fn(req, res) {
+    var mem = System.memory()
+    var cpu = System.cpu()
+    res.json({
+        "status": "ONLINE",
+        "engine": "Dolphin Studio Pro",
+        "fps": 60,
+        "version": "2.0",
+        "ram": mem.formatted,
+        "cpu": cpu.formatted
+    })
+})
+
+println("[✓] Dolphin Studio Pro running at http://localhost:8080")
+app.listen(8080)

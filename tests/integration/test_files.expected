@@ -1,0 +1,12 @@
+--- File System Operations Test ---
+Initial exists check: false
+Write status: true
+Post-write exists check: true
+File content:
+Hello Dolphin Language!
+Append status: true
+Updated file content:
+Hello Dolphin Language!
+Learning modular, async, and file systems!
+Delete status: true
+Post-delete exists check: false

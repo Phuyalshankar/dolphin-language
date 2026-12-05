@@ -1,0 +1,45 @@
+// Dolphin Language Demo - IoT & Web Server Example
+
+println("🐬 Dolphin Language v2.0 - Working!")
+println("=" * 50)
+
+// Variables & Data Types
+var appName = "Smart IoT Controller"
+var version = 2.0
+var isRunning = true
+
+println("\n📦 Application: " + appName + " v" + version)
+
+// Functions
+fn calculatePower(voltage, current) {
+    return voltage * current
+}
+
+fn greet(name) {
+    return "नमस्ते, " + name + "!"
+}
+
+// Arrays
+var sensors = ["Temperature", "Humidity", "Pressure", "Light"]
+println("\n🌡️  Available Sensors:")
+println("  1. Temperature")
+println("  2. Humidity")
+println("  3. Pressure")
+println("  4. Light")
+
+// Calculations
+var voltage = 220
+var current = 5
+var power = calculatePower(voltage, current)
+println("\n⚡ Power Calculation:")
+println("  Voltage: " + voltage + "V")
+println("  Current: " + current + "A")
+println("  Power: " + power + "W")
+
+// Nepali Text Support
+println("\n🇳🇵 Nepali Unicode Test:")
+println(greet("शंकर"))
+println(greet("डल्फिन"))
+
+println("\n✅ All tests passed!")
+println("🚀 Dolphin Language is ready for IoT development!")

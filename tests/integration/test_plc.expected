@@ -1,0 +1,7 @@
+--- Testing Native Industrial PLC Engine ---
+[PLC Engine] IEC 61131-3 Cyclic Scan Engine Initialized (20ms)
+TON T0 State: false
+CTU C0 Count 1: 1
+CTU C0 Count 2: 1
+PLC Memory M100: true
+PLC Data Reg D200: 1450

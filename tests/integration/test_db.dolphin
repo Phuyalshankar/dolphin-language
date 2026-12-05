@@ -1,0 +1,37 @@
+# Test Native DB (Key-Value + Document Store) in Dolphin
+
+print("--- Test 1: Key-Value DB Storage ---")
+var db = DB.open("test_app.db")
+db.set("site_title", "My Dolphin Store")
+db.set("admin_email", "shankar@example.com")
+db.set("max_connections", 100)
+
+print("Site Title: " + db.get("site_title"))
+print("Admin Email: " + db.get("admin_email"))
+print("Has admin_email: " + db.has("admin_email"))
+
+print("--- Test 2: Document Collections (MongoDB-style CRUD) ---")
+var users = db.collection("users")
+
+# Insert documents
+users.insert({"id": 1, "name": "Shankar", "role": "Architect"})
+users.insert({"id": 2, "name": "Aashish", "role": "Developer"})
+users.insert({"id": 3, "name": "Binod", "role": "Tester"})
+
+print("Total users in DB: " + users.count())
+
+# Find documents
+var devs = users.find(fn(u) {
+    return u["role"] == "Developer"
+})
+print("Developer Name: " + devs[0]["name"])
+
+# Find One document
+var admin = users.findOne(fn(u) {
+    return u["id"] == 1
+})
+print("User #1: " + admin["name"] + " (" + admin["role"] + ")")
+
+# Clean up created file
+File.remove("test_app.db")
+print("--- DB Test Passed Successfully ---")

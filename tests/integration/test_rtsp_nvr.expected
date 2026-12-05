@@ -1,0 +1,5 @@
+--- Testing Native RTSP Ingest & Titan Stream Relay ---
+[RTSP Engine] Connected to IP Camera Stream: rtsp://192.168.1.100:554/live
+RTSP Camera Stream State: true
+NVR RTSP-to-Titan Relay Pipeline Ready!
+ðŸŽ¥ Received Camera H.264 NAL Frame! Forwarding to Mobile via Titan...

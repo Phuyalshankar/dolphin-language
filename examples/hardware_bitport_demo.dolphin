@@ -1,0 +1,61 @@
+# 🐬 Dolphin Hardware Bit-Port Array Example
+# Demonstrates Direct Hardware Bit-Level Array Operations (Indexing & Mapping)
+# Run check: dolphin check examples/hardware_bitport_demo.dolphin
+# Flash ESP32/Arduino: dolphin flash examples/hardware_bitport_demo.dolphin esp32 COM3
+
+# 1. Set Hardware DDRB Pin 3 as OUTPUT
+DDRB |= (1 << 3)
+
+# 2. Wrap PORTB register into a Dolphin Bit-Port Array
+var portB = Port(PORTB)
+
+print("--- Hardware BitPort Array Demo ---")
+
+# -------------------------------------------------------------
+# Demo 1: Direct Single-Bit Array Indexing: portB[bit] = 1 / 0
+# -------------------------------------------------------------
+print("Setting Bit 3 to HIGH via array index...")
+portB[3] = 1
+
+print("Bit 3 State: " + portB[3])  # Reads 1
+
+print("Setting Bit 3 to LOW via array index...")
+portB[3] = 0
+
+print("Bit 3 State: " + portB[3])  # Reads 0
+
+# -------------------------------------------------------------
+# Demo 2: Bit Mapping (.map) — Alternating Bit Pattern
+# -------------------------------------------------------------
+print("\nApplying Bit Map pattern (Even bits = 1, Odd bits = 0)...")
+portB.map(fn(bit, index) {
+    if (index % 2 == 0) {
+        return 1
+    } else {
+        return 0
+    }
+})
+
+# -------------------------------------------------------------
+# Demo 3: Bit Iteration (.forEach) — Inspecting 8-bit Register
+# -------------------------------------------------------------
+print("\nInspecting all 8 bits of PORTB:")
+portB.forEach(fn(bitValue, bitIndex) {
+    print("  PORTB Bit [" + bitIndex + "] = " + bitValue)
+})
+
+# -------------------------------------------------------------
+# Demo 4: Main Loop — Knight Rider / Chaser Pattern via Bit Map
+# -------------------------------------------------------------
+loop {
+    loop (i, 0, 8) {
+        portB.map(fn(bit, index) {
+            if (index == i) {
+                return 1
+            } else {
+                return 0
+            }
+        })
+        delay(100)
+    }
+}

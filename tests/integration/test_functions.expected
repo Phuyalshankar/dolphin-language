@@ -1,0 +1,8 @@
+--- First-Class Functions Test ---
+Operation representation: [Function]
+Result of calling operation(15, 25): 40
+Reassigned operation(50, 20): 30
+Passing add callback: 15
+Passing subtract callback: 5
+Lambda multiply(6, 7): 42
+Passing lambda callback: 20

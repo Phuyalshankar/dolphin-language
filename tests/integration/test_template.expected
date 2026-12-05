@@ -1,0 +1,24 @@
+--- Starting HTML Template Engine Test ---
+
+[Rendered Output]:
+<html>
+  <body>
+    <h1>Welcome, Shankar Phuyal!</h1>
+    
+      <p>Notification: Your database has been updated.</p>
+    
+    
+    <h3>Shopping List:</h3>
+    <ul>
+      
+        <li>Item: ESP32 DevKit</li>
+      
+        <li>Item: Modbus Sensor</li>
+      
+        <li>Item: HL7 Simulator Cable</li>
+      
+    </ul>
+  </body>
+</html>
+
+--- Test Complete ---

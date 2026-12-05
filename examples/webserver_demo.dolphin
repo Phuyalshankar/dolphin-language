@@ -1,0 +1,165 @@
+# 🐬 Dolphin Web Server Demo - Node.js/Express जस्तै!
+# यो ESP32/ESP8266 मा चल्छ
+
+print("========================================")
+print("  Dolphin Web Server Demo")
+print("========================================")
+print("")
+
+# WiFi Access Point सुरु गर्नुहोस्
+print("Starting WiFi Access Point...")
+ip = Wifi.softAP("Dolphin-Server", "dolphin123")
+print("✓ WiFi started!")
+print("  SSID: Dolphin-Server")
+print("  Password: dolphin123")
+print("  URL: http://" + ip)
+print("")
+
+# LED setup (ESP32 pin 2)
+pin led = pin(2, OUTPUT)
+led_state = false
+
+# HTTP Server बनाउनुहोस्
+server = HTTP.Server()
+
+# ============================================
+#  Routes (Express.js जस्तै!)
+# ============================================
+
+# Home page
+server.get("/", fn(req, res) {
+    print("[GET] /")
+    res.html(<html>
+<head>
+    <title>Dolphin Server</title>
+    <meta name='viewport' content='width=device-width, initial-scale=1'>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            text-align: center;
+            padding: 40px;
+        }
+        h1 { font-size: 2.5em; margin-bottom: 10px; }
+        .card {
+            background: rgba(255,255,255,0.1);
+            border-radius: 15px;
+            padding: 30px;
+            margin: 20px auto;
+            max-width: 500px;
+            backdrop-filter: blur(10px);
+        }
+        .btn {
+            display: inline-block;
+            padding: 15px 40px;
+            margin: 10px;
+            font-size: 18px;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            text-decoration: none;
+            font-weight: bold;
+            transition: transform 0.2s;
+        }
+        .btn:hover { transform: scale(1.05); }
+        .btn-on { background: #4ade80; color: #1a1a1a; }
+        .btn-off { background: #f87171; color: #1a1a1a; }
+        .btn-api { background: #60a5fa; color: #1a1a1a; }
+    </style>
+</head>
+<body>
+    <h1>🐬 Dolphin Server</h1>
+    <p>Node.js जस्तै Web API!</p>
+    
+    <div class='card'>
+        <h2>LED Control</h2>
+        <a href='/led/on' class='btn btn-on'>ON</a>
+        <a href='/led/off' class='btn btn-off'>OFF</a>
+        <br><br>
+        <a href='/api/status' class='btn btn-api'>Check Status (JSON API)</a>
+    </div>
+    
+    <div class='card'>
+        <h3>Available Routes:</h3>
+        <p>GET  /</p>
+        <p>GET  /api/status</p>
+        <p>POST /api/data</p>
+        <p>GET  /led/on</p>
+        <p>GET  /led/off</p>
+    </div>
+</body>
+</html>)
+})
+
+# JSON API - Status endpoint
+server.get("/api/status", fn(req, res) {
+    print("[GET] /api/status")
+    res.json({
+        "server": "Dolphin",
+        "version": "2.0",
+        "led": led_state,
+        "wifi": "Dolphin-Server",
+        "ip": ip
+    })
+})
+
+# POST endpoint
+server.post("/api/data", fn(req, res) {
+    print("[POST] /api/data")
+    data = req["params"]
+    print("Received: " + JSON.stringify(data))
+    res.json({
+        "status": "success",
+        "received": data
+    })
+})
+
+# LED ON
+server.get("/led/on", fn(req, res) {
+    print("[GET] /led/on")
+    led.write(LOW)  # ESP32 मा LOW = ON
+    led_state = true
+    res.html(<html>
+<head>
+    <meta http-equiv='refresh' content='1;url=/'>
+    <style>body{background:#4ade80;color:white;font-family:Arial;text-align:center;padding-top:100px;}</style>
+</head>
+<body>
+    <h1>✓ LED ON</h1>
+    <p>Redirecting...</p>
+</body>
+</html>)
+})
+
+# LED OFF
+server.get("/led/off", fn(req, res) {
+    print("[GET] /led/off")
+    led.write(HIGH)  # ESP32 मा HIGH = OFF
+    led_state = false
+    res.html(<html>
+<head>
+    <meta http-equiv='refresh' content='1;url=/'>
+    <style>body{background:#f87171;color:white;font-family:Arial;text-align:center;padding-top:100px;}</style>
+</head>
+<body>
+    <h1>✓ LED OFF</h1>
+    <p>Redirecting...</p>
+</body>
+</html>)
+})
+
+# Server सुरु गर्नुहोस्
+server.listen(80)
+print("✓ HTTP Server started on port 80")
+print("")
+print("========================================")
+print("  Server Ready!")
+print("  Connect to WiFi and visit:")
+print("  http://" + ip)
+print("========================================")
+
+# Keep server running
+loop {
+    sleep(100)
+}

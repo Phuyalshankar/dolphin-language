@@ -1,0 +1,4 @@
+println("नमस्ते! Dolphin Language काम गरिरहेको छ!")
+var x = 10
+var y = 20
+println("योगफल: " + (x + y))

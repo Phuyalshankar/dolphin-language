@@ -1,0 +1,23 @@
+# Test Universal Battery-Saving Sleep & Power Management in Dolphin
+
+print("--- Test 1: Sleep.light(10ms) ---")
+Sleep.light(10)
+print("Light sleep resumed successfully")
+
+print("--- Test 2: Sleep.deep(10ms) ---")
+Sleep.deep(10)
+print("Deep sleep resumed successfully")
+
+print("--- Test 3: Sleep.until(pinTarget) ---")
+Sleep.until(2, "LOW")
+print("Wake on interrupt condition verified")
+
+print("--- Test 4: Sleep.hibernate() ---")
+Sleep.hibernate()
+print("Hibernate mode verified")
+
+print("--- Test 5: Callable sleep(10ms) ---")
+sleep(10)
+print("Callable sleep verified")
+
+print("--- All Power Saving Modes Passed ---")

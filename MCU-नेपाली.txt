@@ -1,0 +1,119 @@
+═══════════════════════════════════════════════════════════
+   🐬 Dolphin Language - Arduino/ESP32 Programming
+═══════════════════════════════════════════════════════════
+
+
+✅ हो! MCU features काम गर्छ!
+
+
+📌 नयाँ MCU Project बनाउन:
+─────────────────────────────────────────────────────────
+
+   .\dolphin.exe new my-iot --mcu
+   
+   वा
+   
+   mkdir my-project
+   cd my-project
+   ..\dolphin.exe init mcu
+
+
+📌 Basic LED Blink Code:
+─────────────────────────────────────────────────────────
+
+   // main.dolphin
+   
+   pin led = pin(13, OUTPUT)
+   
+   print("Dolphin MCU Started!")
+   
+   loop {
+       led.write(HIGH)
+       sleep(1000)
+       
+       led.write(LOW)
+       sleep(1000)
+   }
+
+
+📌 Hardware मा Upload गर्न:
+─────────────────────────────────────────────────────────
+
+   ESP32:
+   ──────
+   .\dolphin.exe flash main.dolphin esp32 COM3
+   
+   
+   Arduino Uno:
+   ────────────
+   .\dolphin.exe flash main.dolphin uno COM3
+   
+   
+   Note: COM3 तपाईंको port number हो
+         (Device Manager मा check गर्नुहोस्)
+
+
+📌 Proteus Simulation को लागि:
+─────────────────────────────────────────────────────────
+
+   .\dolphin.exe hex main.dolphin uno
+   
+   यसले .hex file बनाउँछ
+   Proteus मा load गर्नुहोस्!
+
+
+═══════════════════════════════════════════════════════════
+📝 Examples
+═══════════════════════════════════════════════════════════
+
+Temperature Sensor:
+───────────────────
+
+pin dht = pin(7, INPUT)
+
+loop {
+    var temp = dht.readTemperature()
+    print("Temp: " + temp + "°C")
+    sleep(2000)
+}
+
+
+Servo Motor:
+────────────
+
+pin servo = pin(9, OUTPUT)
+
+loop {
+    servo.write(0)    # 0°
+    sleep(1000)
+    servo.write(180)  # 180°
+    sleep(1000)
+}
+
+
+═══════════════════════════════════════════════════════════
+🎯 Commands Summary
+═══════════════════════════════════════════════════════════
+
+.\dolphin.exe init mcu              ← Project बनाउन
+.\dolphin.exe run main.dolphin      ← PC मा test गर्न
+.\dolphin.exe flash file esp32 COM3 ← Upload गर्न
+.\dolphin.exe hex file uno          ← Proteus file
+.\dolphin.exe lib install DHT       ← Library install
+
+
+═══════════════════════════════════════════════════════════
+✅ Supported Boards
+═══════════════════════════════════════════════════════════
+
+✓ Arduino Uno
+✓ Arduino Nano
+✓ Arduino Mega
+✓ ESP32
+✓ ESP8266
+✓ NodeMCU
+
+
+═══════════════════════════════════════════════════════════
+🚀 Dolphin ले Arduino programming सजिलो बनाउँछ!
+═══════════════════════════════════════════════════════════

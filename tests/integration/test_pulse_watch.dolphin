@@ -1,0 +1,44 @@
+# Test universal pulse() and watch() functionality in Dolphin
+
+print("--- Test 1: pulse(fn, durationMs) ---")
+var pulseLog = []
+
+var mockPin = fn(state) {
+    pulseLog.push(state)
+}
+
+# Pulse mockPin with 10ms duration
+pulse(mockPin, 10)
+print("Single pulse states: " + JSON.stringify(pulseLog))
+
+print("--- Test 2: pulse(fn, count, delayMs) ---")
+var beepLog = []
+var mockBuzzer = fn(state) {
+    beepLog.push(state)
+}
+
+# Beep 3 times
+pulse(mockBuzzer, 3, 5)
+print("3-Beep states: " + JSON.stringify(beepLog))
+
+print("--- Test 3: pulse(fn, arrayPattern, delayMs) ---")
+var waveLog = []
+var mockLed = fn(state) {
+    waveLog.push(state)
+}
+
+# Bit-pattern wave
+pulse(mockLed, [1, 0, 1, 1, 0], 2)
+print("Bit pattern wave: " + JSON.stringify(waveLog))
+
+print("--- Test 4: pulse(fn, 'fade', delayMs) ---")
+var fadeLog = []
+var mockPwm = fn(brightness) {
+    if (brightness == 0 || brightness == 255) {
+        fadeLog.push(brightness)
+    }
+}
+pulse(mockPwm, "fade", 1)
+print("Fade peak states: " + JSON.stringify(fadeLog))
+
+print("--- Pulse & Watch Test Completed Successfully ---")

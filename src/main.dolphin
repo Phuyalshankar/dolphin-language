@@ -1,0 +1,4 @@
+# dolphin-language — Dolphin Application
+
+print("Hello from dolphin-language!")
+print("Dolphin v2.0 Application Initialized.")

@@ -1,0 +1,12 @@
+{
+  "name": "@dolphin/titan",
+  "version": "2.0.0",
+  "description": "Titan 24-Byte Binary Real-time Signaling, Media Relay (0x5442) & Industrial Telemetry Protocol for Dolphin Language",
+  "author": "Phuyalshankar",
+  "license": "MIT",
+  "main": "include/titan.hpp",
+  "includes": ["include"],
+  "dependencies": {
+    "@dolphin/web": "^2.0.0"
+  }
+}

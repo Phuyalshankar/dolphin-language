@@ -1,0 +1,15 @@
+# 🐬 test-mcu — Microcontroller & Silicon Firmware
+import "drivers/led.dolphin"
+
+# 1. Hardware Pin Setup
+pin led = pin(13, OUTPUT) # Built-in LED on Uno/Nano/Mega/ESP32
+
+print("⚡ Dolphin MCU Kernel Booted Successfully!")
+
+# 2. Main Hardware Loop
+loop {
+    led.write(HIGH)
+    sleep(500)
+    led.write(LOW)
+    sleep(500)
+}

@@ -1,0 +1,8 @@
+{
+    "files.associations": {
+        "*.dolphin": "javascript"
+    },
+    "terminal.integrated.env.windows": {
+        "DOLPHIN_RUNTIME": "d:\\dolphin-cpp\\runtime"
+    }
+}

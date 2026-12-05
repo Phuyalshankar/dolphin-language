@@ -1,0 +1,139 @@
+{
+  "name": "vscode-dolphin",
+  "displayName": "Dolphin Programming Language",
+  "description": "Rich language support, syntax highlighting, snippets, and tools for Dolphin v2.0 (Fullstack Web, UB, Titan Protocol, IoT & MCU)",
+  "version": "2.0.0",
+  "publisher": "Phuyalshankar",
+  "author": {
+    "name": "Shankar Phuyal",
+    "email": "shankarphunyal@gmail.com"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Phuyalshankar/dolphin-language"
+  },
+  "bugs": {
+    "url": "https://github.com/Phuyalshankar/dolphin-language/issues"
+  },
+  "galleryBanner": {
+    "color": "#0D1B2A",
+    "theme": "dark"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets",
+    "Linters"
+  ],
+  "keywords": [
+    "dolphin",
+    "fullstack",
+    "titan",
+    "nvr",
+    "iot",
+    "embedded",
+    "transpiler",
+    "arduino",
+    "esp32",
+    "c++17"
+  ],
+  "activationEvents": [
+    "onLanguage:dolphin"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "dolphin",
+        "aliases": ["Dolphin", "dolphin"],
+        "extensions": [".dolphin"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "dolphin",
+        "scopeName": "source.dolphin",
+        "path": "./syntaxes/dolphin.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "dolphin",
+        "path": "./snippets/dolphin.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "dolphin.runFile",
+        "title": "Dolphin: Run File",
+        "icon": "$(play)"
+      },
+      {
+        "command": "dolphin.checkFile",
+        "title": "Dolphin: Check Syntax"
+      },
+      {
+        "command": "dolphin.openRepl",
+        "title": "Dolphin: Open REPL"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "dolphin.runFile",
+          "when": "resourceExtname == .dolphin",
+          "group": "navigation"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "dolphin.runFile",
+          "when": "resourceExtname == .dolphin",
+          "group": "dolphin"
+        },
+        {
+          "command": "dolphin.checkFile",
+          "when": "resourceExtname == .dolphin",
+          "group": "dolphin"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Dolphin Language",
+      "properties": {
+        "dolphin.executablePath": {
+          "type": "string",
+          "default": "dolphin",
+          "description": "Path to the dolphin executable. Uses PATH by default."
+        },
+        "dolphin.runtimePath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to Dolphin runtime headers (DOLPHIN_RUNTIME). Auto-detected if empty."
+        },
+        "dolphin.verboseOutput": {
+          "type": "boolean",
+          "default": false,
+          "description": "Set DOLPHIN_VERBOSE=1 when running files."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "package": "vsce package",
+    "publish": "vsce publish"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.85.0",
+    "@types/node": "^20.0.0",
+    "typescript": "^5.0.0",
+    "@vscode/vsce": "^2.24.0"
+  }
+}

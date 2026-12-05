@@ -1,0 +1,17 @@
+# Test Titan P2P Direct Mesh Signaling & Hole Punching Suite
+
+print("--- Testing Native Titan P2P Direct Connection ---")
+
+var titan = Titan.Server()
+
+# 1. P2P Direct Offer / Answer Opcodes
+print("Titan P2P Offer Opcode: " + Titan.CMD.P2P_OFFER)
+print("Titan P2P Answer Opcode: " + Titan.CMD.P2P_ANSWER)
+print("Titan P2P Candidate Opcode: " + Titan.CMD.P2P_CANDIDATE)
+
+# 2. Pack P2P Direct Handshake
+var p2pPacket = Titan.pack(Titan.CMD.P2P_OFFER, 101, 102, "192.168.1.15:8899")
+var unpacked = Titan.unpack(p2pPacket)
+
+print("P2P Target Ext: " + unpacked["header"]["targetExt"])
+print("P2P Direct Socket Endpoint: " + unpacked["payload"])

@@ -1,0 +1,54 @@
+# Dolphin Language - Nepal Example
+# Simple program demonstrating Dolphin's features
+
+print("=================================")
+print("   नमस्ते! Welcome to Dolphin 🐬")
+print("=================================")
+print("")
+
+# Variables
+name = "Nepal"
+year = 2081
+temperature = 25.5
+is_sunny = true
+
+print("देश: " + name)
+print("साल: " + JSON.stringify(year))
+print("तापक्रम: " + JSON.stringify(temperature) + "°C")
+print("घाम छ?: " + JSON.stringify(is_sunny))
+print("")
+
+# Functions
+fn greet(person) {
+    return "नमस्ते, " + person + "! 🙏"
+}
+
+print(greet("साथी"))
+print(greet("Dolphin User"))
+print("")
+
+# Loops
+print("1 देखि 5 सम्म counting:")
+loop (i, 1, 6) {
+    print("  " + JSON.stringify(i))
+}
+print("")
+
+# Math operations
+print("गणित:")
+a = 10
+b = 5
+print("  " + JSON.stringify(a) + " + " + JSON.stringify(b) + " = " + JSON.stringify(a + b))
+print("  " + JSON.stringify(a) + " × " + JSON.stringify(b) + " = " + JSON.stringify(a * b))
+print("")
+
+# Conditions
+age = 25
+if age >= 18 {
+    print("✓ तपाईं वयस्क हुनुहुन्छ")
+} else {
+    print("✗ तपाईं नाबालक हुनुहुन्छ")
+}
+print("")
+
+print("धन्यवाद! Dolphin प्रयोग गर्नुभएकोमा 🎉")

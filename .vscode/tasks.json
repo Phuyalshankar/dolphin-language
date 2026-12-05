@@ -1,0 +1,51 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Run Dolphin Program",
+            "type": "shell",
+            "command": "${workspaceFolder}\\dolphin.exe",
+            "args": [
+                "run",
+                "${file}"
+            ],
+            "options": {
+                "env": {
+                    "DOLPHIN_RUNTIME": "${workspaceFolder}\\runtime"
+                }
+            },
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "new",
+                "clear": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Build Dolphin Executable",
+            "type": "shell",
+            "command": "${workspaceFolder}\\dolphin.exe",
+            "args": [
+                "build",
+                "${file}",
+                "-o",
+                "${fileDirname}\\${fileBasenameNoExtension}.exe"
+            ],
+            "options": {
+                "env": {
+                    "DOLPHIN_RUNTIME": "${workspaceFolder}\\runtime"
+                }
+            },
+            "group": "build",
+            "presentation": {
+                "reveal": "always",
+                "panel": "new"
+            },
+            "problemMatcher": []
+        }
+    ]
+}

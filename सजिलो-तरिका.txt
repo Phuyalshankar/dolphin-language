@@ -1,0 +1,64 @@
+🐬 Dolphin Language - सजिलो तरिका
+
+═══════════════════════════════════════════════════
+
+📌 1. DEMO चलाउन:
+   
+   Desktop मा "Dolphin Demo" icon double-click गर्नुहोस्
+   
+   वा
+   
+   d:\dolphin-cpp\ मा गएर "run-demo.bat" double-click गर्नुहोस्
+
+
+📌 2. आफ्नो Program चलाउन:
+
+   तरिका १: Drag & Drop
+   ────────────────────
+   आफ्नो .dolphin file लाई "run.bat" मा drag गरेर drop गर्नुहोस्
+   
+   तरिका २: File Explorer बाट
+   ────────────────────────────
+   1. d:\dolphin-cpp खोल्नुहोस्
+   2. Address bar मा टाइप गर्नुहोस्: run demo_app.dolphin
+   3. Enter थिच्नुहोस्
+
+
+📌 3. Interactive REPL (Live coding):
+
+   Desktop मा "Dolphin REPL" icon double-click गर्नुहोस्
+   
+   वा
+   
+   "dolphin-repl.bat" double-click गर्नुहोस्
+
+
+📌 4. यदि बिग्रियो भने:
+
+   "fix.bat" double-click गर्नुहोस्
+
+
+═══════════════════════════════════════════════════
+
+🎯 सबैभन्दा सजिलो:
+
+Desktop मा 2 shortcuts छन्:
+✅ Dolphin Demo     - Demo चलाउँछ
+✅ Dolphin REPL     - Interactive mode
+
+
+📁 आफ्नो Program बनाउन:
+
+1. Notepad खोल्नुहोस्
+2. यो टाइप गर्नुहोस्:
+
+   println("Hello from Dolphin!")
+   var x = 10
+   var y = 20
+   println("Sum: " + (x + y))
+
+3. Save As → myprogram.dolphin
+4. File लाई "run.bat" मा drag गर्नुहोस्
+
+
+🚀 यति सजिलो!

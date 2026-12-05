@@ -1,0 +1,9 @@
+--- Test 1: Key-Value DB Storage ---
+Site Title: My Dolphin Store
+Admin Email: shankar@example.com
+Has admin_email: false
+--- Test 2: Document Collections (MongoDB-style CRUD) ---
+Total users in DB: 3
+Developer Name: null
+User #1: Shankar (Architect)
+--- DB Test Passed Successfully ---

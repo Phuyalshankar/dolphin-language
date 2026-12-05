@@ -1,0 +1,25 @@
+=== Arrow Function Tests ===
+
+1. Single parameter:
+dbl(5) = 10
+
+2. Multiple parameters:
+add(3, 4) = 7
+
+3. Arrow with block:
+Hello, Nepal!
+
+4. Arrow in map:
+Original: [1, 2, 3, 4, 5]
+Doubled: [2, 4, 6, 8, 10]
+
+5. Arrow in filter:
+Evens: [2, 4]
+
+6. Nested arrows:
+multiply(3)(4) = 12
+
+7. Arrow returning object:
+User: {"active": true, "name": "Dolphin"}
+
+=== All Arrow Tests Complete! ===

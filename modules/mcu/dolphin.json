@@ -1,0 +1,10 @@
+{
+  "name": "@dolphin/mcu",
+  "version": "1.0.0",
+  "description": "Embedded Hardware Runtime Engine for Arduino (AVR/Uno/Nano/Mega), ESP32, ESP8266 and Proteus Simulation",
+  "author": "Phuyalshankar",
+  "license": "MIT",
+  "tier": "community_free",
+  "main": "include/hardware_runtime.hpp",
+  "includes": ["include"]
+}

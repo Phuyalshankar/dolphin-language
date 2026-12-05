@@ -1,0 +1,57 @@
+# Arrow Function Test
+
+print("=== Arrow Function Tests ===")
+print("")
+
+# Test 1: Single parameter arrow
+print("1. Single parameter:")
+dbl = x => x * 2
+print("dbl(5) = " + dbl(5))
+
+# Test 2: Multiple parameters arrow
+print("")
+print("2. Multiple parameters:")
+add = (a, b) => a + b
+print("add(3, 4) = " + add(3, 4))
+
+# Test 3: Arrow with block body
+print("")
+print("3. Arrow with block:")
+greet = name => {
+    msg = "Hello, " + name + "!"
+    return msg
+}
+print(greet("Nepal"))
+
+# Test 4: Arrow in array methods
+print("")
+print("4. Arrow in map:")
+numbers = [1, 2, 3, 4, 5]
+doubled = numbers.map(x => x * 2)
+print("Original: " + numbers)
+print("Doubled: " + doubled)
+
+# Test 5: Arrow in filter
+print("")
+print("5. Arrow in filter:")
+evens = numbers.filter(x => x % 2 == 0)
+print("Evens: " + evens)
+
+# Test 6: Nested arrows
+print("")
+print("6. Nested arrows:")
+multiply = x => y => x * y
+times3 = multiply(3)
+print("multiply(3)(4) = " + times3(4))
+
+# Test 7: Arrow with object
+print("")
+print("7. Arrow returning object:")
+makeUser = name => {
+    return {"name": name, "active": true}
+}
+user = makeUser("Dolphin")
+print("User: " + user)
+
+print("")
+print("=== All Arrow Tests Complete! ===")

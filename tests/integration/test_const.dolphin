@@ -1,0 +1,12 @@
+print("--- Const Support Test ---")
+
+const pi = 3.14159265
+print("PI constant: " + pi)
+
+# Verify local const variable
+fn print_circle_area(radius) {
+    const area = pi * radius * radius
+    print("Area of radius " + radius + ": " + area)
+}
+
+print_circle_area(5)

@@ -1,0 +1,18 @@
+# Test Smart RTSP Ingest & NVR Titan Video Relay Engine
+
+print("--- Testing Native RTSP Ingest & Titan Stream Relay ---")
+
+# 1. Connect to IP Camera RTSP Stream (Port 554)
+var cam = RTSP.stream("rtsp://192.168.1.100:554/live")
+print("RTSP Camera Stream State: " + cam["connected"])
+
+# 2. Setup Titan Relay Server for Dolphin Native Mobile Apps
+var titan = Titan.Server()
+
+# 3. Stream H.264 NAL Units directly via Titan 0x5442
+cam.on("frame", fn(rawH264) {
+    print("🎥 Received Camera H.264 NAL Frame! Forwarding to Mobile via Titan...")
+    var packet = Titan.pack(Titan.CMD.VIDEO_FRAME, 1, 0, rawH264)
+})
+
+print("NVR RTSP-to-Titan Relay Pipeline Ready!")

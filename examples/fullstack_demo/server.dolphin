@@ -1,0 +1,61 @@
+# 🐬 Full-Stack Demo — dolphin-cpp backend + dolphin-client frontend
+# Run: cd examples/fullstack_demo && dolphin run server.dolphin
+
+print("====================================")
+print("  Dolphin Full-Stack Demo")
+print("  Backend: dolphin-cpp")
+print("  Frontend: dolphin-client (HTML)")
+print("====================================")
+
+users = [
+    {"id": 1, "name": "Ram Sharma", "city": "Kathmandu", "verified": true},
+    {"id": 2, "name": "Sita Thapa", "city": "Pokhara", "verified": false},
+    {"id": 3, "name": "Hari Gurung", "city": "Lalitpur", "verified": true}
+]
+
+server = HTTP.Server()
+
+# Serve frontend files from public/ (Express.static जस्तै)
+server.static("public")
+
+# ── REST API (dolphin-client data-api-get सँग मिल्छ) ──
+
+server.get("/api/users", fn(req, res) {
+    print("[GET] /api/users")
+    res.cors()
+    res.json({
+        "items": users
+    })
+})
+
+server.get("/api/health", fn(req, res) {
+    res.cors()
+    res.json({
+        "status": "ok",
+        "server": "Dolphin 2.0",
+        "stack": "dolphin-cpp + dolphin-client"
+    })
+})
+
+server.post("/api/users", fn(req, res) {
+    print("[POST] /api/users")
+    name = req["params"]["name"]
+    city = req["params"]["city"]
+    res.cors()
+    res.json({
+        "success": true,
+        "message": "User created",
+        "data": {"id": 4, "name": name, "city": city, "verified": false}
+    })
+})
+
+server.listen(8080)
+
+print("")
+print("✓ Server running at http://localhost:8080")
+print("  Open browser → http://localhost:8080")
+print("")
+
+loop {
+    sleep(1000)
+}

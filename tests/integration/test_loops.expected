@@ -1,0 +1,18 @@
+--- Unified Loop Keyword Test ---
+1. Infinite Loop with break:
+  x = 1
+  x = 2
+  x = 3
+2. Conditional Loop:
+  y = 1
+  y = 2
+  y = 3
+3. Range Loop (0 to 4):
+  i = 0
+  i = 1
+  i = 2
+  i = 3
+4. Foreach Loop over list:
+  item = 10
+  item = 20
+  item = 30

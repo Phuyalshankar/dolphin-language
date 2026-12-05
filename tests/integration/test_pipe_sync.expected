@@ -1,0 +1,8 @@
+--- Test 1: pipe() Function ---
+Piped transformation: 113
+--- Test 2: Pipe Operator (|>) ---
+Pipe operator result: 75
+--- Test 3: sync() Auto-Retry & Fallback ---
+Sync success result: API response OK
+Sync fallback result: Fallback cached data
+--- Pipe & Sync Test Passed ---

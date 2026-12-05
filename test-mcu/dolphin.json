@@ -1,0 +1,13 @@
+{
+  "name": "test-mcu",
+  "version": "1.0.0",
+  "type": "embedded-mcu",
+  "main": "src/main.dolphin",
+  "scripts": {
+    "run": "dolphin run src/main.dolphin",
+    "flash:esp32": "dolphin flash src/main.dolphin esp32 COM3",
+    "flash:uno": "dolphin flash src/main.dolphin uno COM3",
+    "hex:uno": "dolphin hex src/main.dolphin uno"
+  },
+  "dependencies": {}
+}

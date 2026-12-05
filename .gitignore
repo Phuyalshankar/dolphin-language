@@ -1,0 +1,64 @@
+# ── Build outputs ─────────────────────────────────────────
+dolphin
+dolphin.exe
+transpiler
+transpiler.exe
+transpiler_static
+transpiler_static.exe
+dolphin_static
+dolphin_static.exe
+*.o
+*.a
+*.so
+*.dll
+*.dylib
+
+# ── Temp files generated at runtime ──────────────────────
+temp_dolphin_output.cpp
+temp_dolphin_output
+temp_dolphin_output.exe
+scratch/
+
+# ── Test-runner temporaries ───────────────────────────────
+*.test_out
+*.test_err
+__pycache__/
+*.pyc
+
+# ── OS junk ──────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+
+# ── Editor directories ────────────────────────────────────
+# (keep .vscode tracked for team settings)
+.idea/
+*.suo
+*.user
+*.ncb
+*.sdf
+.vs/
+
+# ── Release/dist artefacts ────────────────────────────────
+dist/
+release/
+*.tar.gz
+*.zip
+
+# ── Compiled .dolphin test binaries ──────────────────────
+test_*.exe
+out_*.cpp
+out_*.exe
+
+# ── Dolphin Package Manager modules ──────────────────────
+dolphin_modules/*
+!dolphin_modules/titan_bus/
+
+# dolphin-cpp video editor (allow views/)
+!views/
+.dolphin/cache/
+test_fetch.html
+test_import_patro.dolphin

@@ -1,0 +1,11 @@
+--- Starting Dolphin GPIO Hardware Pins Test ---
+[GPIO Simulation] Pin 2 mode configured as: OUTPUT
+[GPIO Simulation] Pin 4 mode configured as: INPUT
+[GPIO Simulation] Pin 5 mode configured as: INPUT_PULLUP
+[GPIO Simulation] Pin 2 set to HIGH
+Pin 2 state: 1
+[GPIO Simulation] Pin 2 set to LOW
+Pin 2 state: 0
+[GPIO Simulation] Analog Read Pin 34 -> returns mock 512
+Pin 34 Analog voltage value: 512
+[GPIO Simulation] Pin 12 PWM duty cycle set to: 128

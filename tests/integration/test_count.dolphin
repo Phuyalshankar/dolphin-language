@@ -1,0 +1,37 @@
+# Test Universal count() functionality in Dolphin
+
+print("--- Test 1: count(to, callback) ---")
+count(5, fn(i) {
+    print("i: " + i)
+})
+
+print("--- Test 2: count(from, to, callback) ---")
+count(10, 13, fn(i) {
+    print("val: " + i)
+})
+
+print("--- Test 3: count(from, to, step, callback) with Step Jump +5 ---")
+count(0, 20, 5, fn(i) {
+    print("jump: " + i)
+})
+
+print("--- Test 4: Reverse countdown (5 down to 1) ---")
+count(5, 1, -1, fn(i) {
+    print("down: " + i)
+})
+
+print("--- Test 5: Auto-reverse count(from > to) ---")
+count(3, 0, fn(i) {
+    print("auto-down: " + i)
+})
+
+print("--- Test 6: count() without callback returns Array ---")
+var arr1 = count(4)
+print("Array 0-4: " + JSON.stringify(arr1))
+
+var arr2 = count(10, 25, 5)
+print("Array with step 5: " + JSON.stringify(arr2))
+
+var arr3 = count(5, 1)
+print("Array countdown: " + JSON.stringify(arr3))
+

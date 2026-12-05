@@ -1,0 +1,26 @@
+# LED & Relay Hardware Driver Module
+
+class LEDDriver(pinNumber) {
+    fn on() {
+        pin(pinNumber, OUTPUT).write(HIGH)
+    }
+
+    fn off() {
+        pin(pinNumber, OUTPUT).write(LOW)
+    }
+
+    fn toggle() {
+        pin(pinNumber, OUTPUT).write(HIGH)
+        sleep(100)
+        pin(pinNumber, OUTPUT).write(LOW)
+    }
+
+    fn beep(times, duration) {
+        loop (i, 0, times) {
+            pin(pinNumber, OUTPUT).write(HIGH)
+            sleep(duration)
+            pin(pinNumber, OUTPUT).write(LOW)
+            sleep(duration)
+        }
+    }
+}

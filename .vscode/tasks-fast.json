@@ -1,0 +1,52 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "🚀 Quick Run (Fast)",
+            "type": "shell",
+            "command": "${workspaceFolder}\\dolphin.exe",
+            "args": [
+                "run",
+                "${file}"
+            ],
+            "options": {
+                "env": {
+                    "DOLPHIN_RUNTIME": "${workspaceFolder}\\runtime",
+                    "DOLPHIN_CACHE": "1",
+                    "CXX_FLAGS": "-O0"
+                }
+            },
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "clear": true,
+                "focus": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "🐢 Normal Run",
+            "type": "shell",
+            "command": "${workspaceFolder}\\dolphin.exe",
+            "args": [
+                "run",
+                "${file}"
+            ],
+            "options": {
+                "env": {
+                    "DOLPHIN_RUNTIME": "${workspaceFolder}\\runtime"
+                }
+            },
+            "group": "build",
+            "presentation": {
+                "reveal": "always",
+                "panel": "new"
+            },
+            "problemMatcher": []
+        }
+    ]
+}

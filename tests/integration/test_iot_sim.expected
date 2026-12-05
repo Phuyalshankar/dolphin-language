@@ -1,0 +1,11 @@
+--- Simulated IoT Hardware Interactions ---
+
+1. Simulating Button Press (HIGH):
+  [Event] Button state changed to: true
+  [Action] Turning LED ON!
+  Current LED pin state: false
+
+2. Simulating Button Release (LOW):
+  [Event] Button state changed to: false
+  [Action] Turning LED OFF!
+  Current LED pin state: false

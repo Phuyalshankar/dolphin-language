@@ -1,0 +1,20 @@
+--- Operators Test ---
+2 ** 8 = 256
+5 ** 3 = 125
+x += 5 -> 15
+x -= 3 -> 12
+x *= 2 -> 24
+x /= 4 -> 6
+x %= 4 -> 2
+Initial y = 10
+y++ (returns old y): 10
+After y++, y is: 11
+++y (returns new y): 12
+After ++y, y is: 12
+y-- (returns old y): 12
+After y--, y is: 11
+--y (returns new y): 10
+After --y, y is: 10
+!true = false
+!false = true
+! (empty string) = true

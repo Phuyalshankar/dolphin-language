@@ -1,0 +1,8 @@
+println("🖥️ Testing Live Hardware Metrics in Dolphin:")
+var mem = System.memory()
+var disk = System.disk()
+var cpu = System.cpu()
+
+println("  • Real RAM:  " + mem.formatted + " (Used: " + mem.used_gb + " GB / Total: " + mem.total_gb + " GB, Load: " + mem.percent + "%)")
+println("  • Real Disk: " + disk.formatted + " (Free: " + disk.free_gb + " GB / Total: " + disk.total_gb + " GB)")
+println("  • Real CPU:  " + cpu.formatted)

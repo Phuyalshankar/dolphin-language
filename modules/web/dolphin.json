@@ -1,0 +1,9 @@
+{
+  "name": "@dolphin/web",
+  "version": "2.0.0",
+  "description": "HTTP/REST Server, Router, Middleware, JSON API, CORS and Static Files Engine for Dolphin Language",
+  "author": "Phuyalshankar",
+  "license": "MIT",
+  "main": "include/net.hpp",
+  "includes": ["include"]
+}

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ne">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dolphin Full-Stack Demo 🐬</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="container">
+    <div data-import="components/navbar.html"></div>
+
+    <header class="hero">
+      <h1>Dolphin Full-Stack 🐬</h1>
+      <p>dolphin-cpp backend + dolphin-client frontend</p>
+      <div id="health" data-api-get="/api/health" class="health-badge">
+        Checking server...
+      </div>
+    </header>
+
+    <section class="card">
+      <h2>Users from API</h2>
+      <p class="hint">Backend: <code>server.dolphin</code> → <code>GET /api/users</code></p>
+
+      <div data-api-get="/api/users" data-rt-template="#user-card">
+        <p class="loading">Loading users...</p>
+      </div>
+
+      <template id="user-card">
+        {#each items as user}
+          <div class="user-card">
+            <div class="user-header">
+              <h3>{user.name}</h3>
+              {user.verified ? <span class="badge verified">✓ Verified</span> : <span class="badge pending">Pending</span>}
+            </div>
+            <p class="city">📍 {user.city}</p>
+          </div>
+        {/each}
+      </template>
+    </section>
+
+    <section class="card">
+      <h2>Add User (POST)</h2>
+      <form data-api-submit="POST /api/users" class="form">
+        <input type="text" name="name" placeholder="Name" required>
+        <input type="text" name="city" placeholder="City" required>
+        <button type="submit">Create User</button>
+      </form>
+    </section>
+  </div>
+
+  <script src="/js/dolphin-client.js"></script>
+  <script>
+    window.dolphin = new DolphinModule.DolphinClient();
+    window.dolphin.connect().catch(() => {
+      console.log("Offline mode — REST API only (no WebSocket)");
+    });
+  </script>
+</body>
+</html>

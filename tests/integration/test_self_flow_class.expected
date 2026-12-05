@@ -1,0 +1,10 @@
+--- Test 1: Class Instantiation with Defaults ---
+Name: Eagle-1, Speed: 10, Height: 0
+--- Test 2: Auto-Chaining (.takeoff().boost().land()) ---
+Eagle-1 flying at 50m, speed: 10
+Eagle-1 boosted speed to 25
+Eagle-1 landed safely
+Final Drone state -> height: 0, speed: 25
+--- Test 3: Class Pipeline Method (.pipe) ---
+Pipe transformed result: 226
+--- Self-Flow Class System Test Passed ---

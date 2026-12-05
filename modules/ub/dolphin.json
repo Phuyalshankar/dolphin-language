@@ -1,0 +1,12 @@
+{
+  "name": "@dolphin/ub",
+  "version": "2.0.0",
+  "description": "Universal UB 2.0 Dynamic Engine, OKLCH Color JIT, Declarative 2D Vector CAD, Gauges & Sliders",
+  "author": "Phuyalshankar",
+  "license": "MIT",
+  "main": "include/ub.hpp",
+  "includes": ["include"],
+  "dependencies": {
+    "@dolphin/web": "^2.0.0"
+  }
+}

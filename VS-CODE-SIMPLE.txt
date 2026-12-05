@@ -1,0 +1,59 @@
+═══════════════════════════════════════════════════════════
+   🐬 VS CODE मा Dolphin Language - ACTUAL COMMANDS
+═══════════════════════════════════════════════════════════
+
+⚠️  समस्या: "dolphin" command ले Mobile Platform चलाउँछ
+
+✅ समाधान: यी commands use गर्नुहोस्:
+
+
+📌 VS Code Terminal मा (Ctrl + `):
+─────────────────────────────────────────────────────────
+
+   cd d:\dolphin-cpp
+   
+   .\dolphin.exe run myapp.dolphin
+   
+   वा
+   
+   .\dlang.ps1 run myapp.dolphin
+
+
+📌 Keyboard Shortcut (सबैभन्दा राम्रो):
+─────────────────────────────────────────────────────────
+
+   Ctrl + Shift + R
+   
+   (यो automatic काम गर्छ!)
+
+
+📌 Global Command (नयाँ terminal मा):
+─────────────────────────────────────────────────────────
+
+   Terminal restart गर्नुहोस्, फेरि:
+   
+   dlang run myapp.dolphin
+
+
+═══════════════════════════════════════════════════════════
+🎯 RECOMMENDED WORKFLOW
+═══════════════════════════════════════════════════════════
+
+1. VS Code खोल्नुहोस्
+   File → Open Folder → d:\dolphin-cpp
+
+2. .dolphin file बनाउनुहोस्
+
+3. Code लेख्नुहोस्
+
+4. Ctrl + Shift + R थिच्नुहोस्
+
+5. Done! ✨
+
+
+⚡ Terminal command चाहियो भने:
+
+   .\dolphin.exe run myfile.dolphin
+
+
+═══════════════════════════════════════════════════════════

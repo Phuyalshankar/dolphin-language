@@ -1,0 +1,12 @@
+Welcome to Dolphin version 1
+Version is ready!
+z is: 50
+First number: 10
+Added number: 40
+Full list: [10, 20, 30, 40]
+Hello, Developer!
+Starting Pin simulation...
+Simulating button press:
+Button pressed -> turning LED ON
+Simulating button release:
+Button released -> turning LED OFF

@@ -1,0 +1,42 @@
+# Test Advanced Functional Data Operations in Dolphin (CRUD, Filter, Sort, Reduce)
+
+print("--- Test 1: Array Filter, Map, Sort & Reduce ---")
+var numbers = [45, 12, 89, 23, 7, 66, 34]
+
+# Filter numbers > 20
+var highNumbers = numbers.filter(fn(x) { return x > 20 })
+print("Filtered > 20: " + highNumbers.toString())
+
+# Map: Double each value
+var doubled = highNumbers.map(fn(x) { return x * 2 })
+print("Doubled: " + doubled.toString())
+
+# Sort Ascending
+var sortedNums = highNumbers.sort()
+print("Sorted: " + sortedNums.toString())
+
+# Reduce: Calculate Sum
+var sum = highNumbers.reduce(fn(acc, val) { return acc + val }, 0)
+print("Reduced Sum: " + sum.toString())
+
+print("--- Test 2: MongoDB Document CRUD with Sort & Filter ---")
+File.remove("test_crud_advanced.db")
+var db = DB.open("test_crud_advanced.db")
+var students = db.collection("students")
+
+students.insert({"name": "Shankar", "marks": 95, "roll": 103})
+students.insert({"name": "Aayush",  "marks": 82, "roll": 101})
+students.insert({"name": "Pooja",   "marks": 88, "roll": 102})
+students.insert({"name": "Bibek",   "marks": 64, "roll": 104})
+
+# Filter students with marks >= 85
+var topPerformers = students.find().filter(fn(s) {
+    return s["marks"] >= 85
+})
+print("Top Performers Count: " + topPerformers.size().toString())
+
+# Sort by Marks (Descending via sortBy key)
+var sortedByMarks = students.find().sortBy("marks", false)
+print("Highest Scorer: " + sortedByMarks[0]["name"].toString() + " (" + sortedByMarks[0]["marks"].toString() + ")")
+
+print("--- Advanced Logic Test Passed Successfully ---")

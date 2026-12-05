@@ -1,0 +1,9 @@
+--- Test 1: pulse(fn, durationMs) ---
+Single pulse states: [1, 0]
+--- Test 2: pulse(fn, count, delayMs) ---
+3-Beep states: [1, 0, 1, 0, 1, 0]
+--- Test 3: pulse(fn, arrayPattern, delayMs) ---
+Bit pattern wave: [1, 0, 1, 1, 0]
+--- Test 4: pulse(fn, 'fade', delayMs) ---
+Fade peak states: [0, 255, 255, 0]
+--- Pulse & Watch Test Completed Successfully ---

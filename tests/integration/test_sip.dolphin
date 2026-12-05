@@ -1,0 +1,13 @@
+# Test Standard SIP Telecom Trunk Bridge (RFC 3261)
+
+print("--- Testing Native SIP / VoIP Telecom Bridge ---")
+
+var sipServer = SIP.Server(5060)
+sipServer.listen()
+
+var mockInvite = "INVITE sip:102@192.168.1.10 SIP/2.0\r\nFrom: <sip:101@192.168.1.10>\r\nTo: <sip:102@192.168.1.10>\r\n\r\n"
+var parsed = sipServer.parseRequest(mockInvite)
+print("SIP Parsed Method: " + parsed["method"])
+
+var res200 = sipServer.createResponse(200)
+print("SIP Response Generated: " + res200.trim())

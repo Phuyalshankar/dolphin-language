@@ -1,0 +1,23 @@
+# Test Industrial IEC 61131-3 PLC Automation Suite (TON, TOF, TP, CTU, CTD)
+
+print("--- Testing Native Industrial PLC Engine ---")
+
+var plc = PLC.Engine(20)
+
+# 1. Test Timer On-Delay (TON)
+var tonOut = plc.TON("T0", true, 500)
+print("TON T0 State: " + tonOut)
+
+# 2. Test Industrial Counter Up (CTU)
+var ctuOut1 = plc.CTU("C0", true, false, 5)
+print("CTU C0 Count 1: " + ctuOut1["CV"])
+
+var ctuOut2 = plc.CTU("C0", true, false, 5)
+print("CTU C0 Count 2: " + ctuOut2["CV"])
+
+# 3. Test Retentive Memory Bits & Registers
+plc["M"]["M100"] = true
+plc["D"]["D200"] = 1450
+
+print("PLC Memory M100: " + plc["M"]["M100"])
+print("PLC Data Reg D200: " + plc["D"]["D200"])

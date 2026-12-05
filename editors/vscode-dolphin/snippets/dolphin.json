@@ -1,0 +1,358 @@
+{
+  "Function": {
+    "prefix": "fn",
+    "body": ["fn ${1:name}(${2:params}) {", "\t${3:# body}", "\treturn ${4:null}", "}"],
+    "description": "Define a Dolphin function"
+  },
+  "Lambda": {
+    "prefix": "lambda",
+    "body": ["fn(${1:params}) {", "\t${2:# body}", "}"],
+    "description": "Anonymous lambda function"
+  },
+  "If": {
+    "prefix": "if",
+    "body": ["if ${1:condition} {", "\t${2}", "}"],
+    "description": "If statement"
+  },
+  "If-Else": {
+    "prefix": "ife",
+    "body": ["if ${1:condition} {", "\t${2}", "} else {", "\t${3}", "}"],
+    "description": "If-else statement"
+  },
+  "Loop (infinite)": {
+    "prefix": "loop",
+    "body": ["loop {", "\t${1}", "}"],
+    "description": "Infinite loop"
+  },
+  "Loop (while)": {
+    "prefix": "loopw",
+    "body": ["loop (${1:condition}) {", "\t${2}", "}"],
+    "description": "While loop"
+  },
+  "Loop (range)": {
+    "prefix": "loopr",
+    "body": ["loop (${1:i}, 0, ${2:10}) {", "\t${3}", "}"],
+    "description": "Range loop"
+  },
+  "Loop (foreach)": {
+    "prefix": "loopf",
+    "body": ["loop (${1:item} in ${2:list}) {", "\t${3}", "}"],
+    "description": "Foreach loop"
+  },
+  "Print": {
+    "prefix": "pr",
+    "body": ["print(${1:\"Hello\"})"],
+    "description": "Print to stdout"
+  },
+  "Import": {
+    "prefix": "imp",
+    "body": ["import \"${1:module}\""],
+    "description": "Import a module"
+  },
+  "Pin Declaration": {
+    "prefix": "pin",
+    "body": ["pin ${1:led} = Pin(${2:13}, ${3:OUTPUT})"],
+    "description": "Declare a hardware pin"
+  },
+  "Pin Event Listener": {
+    "prefix": "pinon",
+    "body": [
+      "${1:button}.on(\"${2:change}\", fn(${3:state}) {",
+      "\t${4}",
+      "})"
+    ],
+    "description": "Register a pin event listener"
+  },
+  "Try-Catch": {
+    "prefix": "try",
+    "body": ["try {", "\t${1}", "} catch (${2:err}) {", "\tprint(${2})", "}"],
+    "description": "Try-catch block"
+  },
+  "Titan Server": {
+    "prefix": "titanserver",
+    "body": [
+      "var server = Titan.Server()",
+      "server.on(\"register\", fn(ctx) {",
+      "\tprint(\"Registered:\", ctx.senderExt)",
+      "})",
+      "server.on(\"invite\", fn(ctx) {",
+      "\tctx.forwardToTarget()",
+      "})",
+      "server.listen(${1:9123})"
+    ],
+    "description": "Titan Binary Protocol Server"
+  },
+  "Titan Client": {
+    "prefix": "titanclient",
+    "body": [
+      "var client = Titan.Client(\"${1:127.0.0.1}\", ${2:9123}, ${3:101})",
+      "client.on(\"registered\", fn(packet) {",
+      "\tclient.call(${4:102}, \"${5:media_stream}\")",
+      "})",
+      "client.register()"
+    ],
+    "description": "Titan Binary Protocol Client"
+  },
+  "WebSocket Server": {
+    "prefix": "wsserver",
+    "body": [
+      "var wss = WebSocket.Server()",
+      "wss.on(\"connection\", fn(ws) {",
+      "\tws.send(\"${1:Hello from Dolphin!}\")",
+      "\tws.on(\"message\", fn(data) {",
+      "\t\tprint(\"Received:\", data)",
+      "\t\tws.send(\"Echo: \" + data)",
+      "\t})",
+      "})",
+      "wss.listen(${2:8080})"
+    ],
+    "description": "WebSocket Server"
+  },
+  "WebSocket Client": {
+    "prefix": "wsclient",
+    "body": [
+      "var client = WebSocket.connect(\"ws://${1:127.0.0.1}:${2:8080}/\")",
+      "client.on(\"open\", fn(ws) {",
+      "\tws.send(\"${3:Hello Dolphin WebSocket!}\")",
+      "})",
+      "client.on(\"message\", fn(data) {",
+      "\tprint(\"WS Response:\", data)",
+      "})"
+    ],
+    "description": "WebSocket Client"
+  },
+  "Match": {
+    "prefix": "match",
+    "body": [
+      "match ${1:value} {",
+      "\t${2:pattern} => ${3:result}",
+      "\t_ => ${4:default}",
+      "}"
+    ],
+    "description": "Match expression"
+  },
+  "Async Function": {
+    "prefix": "asyncfn",
+    "body": ["async fn ${1:name}(${2:params}) {", "\t${3}", "}"],
+    "description": "Async function"
+  },
+  "Await": {
+    "prefix": "aw",
+    "body": ["${1:result} = await ${2:asyncCall()}"],
+    "description": "Await expression"
+  },
+  "HTTP Server": {
+    "prefix": "httpserver",
+    "body": [
+      "server = HTTP()",
+      "",
+      "server.get(\"${1:/}\", fn(req, res) {",
+      "\tres.send(\"${2:Hello World}\")",
+      "})",
+      "",
+      "server.listen(${3:3000})",
+      "print(\"Server running on port ${3:3000}\")"
+    ],
+    "description": "Simple HTTP server"
+  },
+  "IoT Blink": {
+    "prefix": "blink",
+    "body": [
+      "pin ${1:led} = Pin(${2:13}, OUTPUT)",
+      "",
+      "loop {",
+      "\t${1}.write(HIGH)",
+      "\tprint(\"LED ON\")",
+      "\tsleep(${3:1000})",
+      "\t${1}.write(LOW)",
+      "\tprint(\"LED OFF\")",
+      "\tsleep(${3:1000})",
+      "}"
+    ],
+    "description": "LED blink loop"
+  },
+  "Universal Count": {
+    "prefix": "count",
+    "body": ["var ${1:items} = count(${2:1}, ${3:10})"],
+    "description": "Universal count iterator / array generator"
+  },
+  "Watch Event/Timer": {
+    "prefix": "watch",
+    "body": [
+      "watch(${1:500}, fn() {",
+      "\t${2:# timer or event callback}",
+      "})"
+    ],
+    "description": "Watch timer, pin click, or sensor threshold"
+  },
+  "Pulse Output": {
+    "prefix": "pulse",
+    "body": ["pulse(${1:target}, ${2:100})"],
+    "description": "Generate pulse, wave, or PWM breathing fade"
+  },
+  "Deep Sleep": {
+    "prefix": "deepsleep",
+    "body": ["Sleep.deep(${1:60000})"],
+    "description": "Ultra-low power deep sleep (RTC wakeup)"
+  },
+  "Self-Flow Class": {
+    "prefix": "classflow",
+    "body": [
+      "class ${1:ClassName}(${2:param1}, ${3:speed=10}) {",
+      "\tfn ${4:action}(${5:val}) {",
+      "\t\t${6:# method logic}",
+      "\t}",
+      "}"
+    ],
+    "description": "Define a modern Dolphin Self-Flow Class"
+  },
+  "To Hex": {
+    "prefix": "tohex",
+    "body": ["${1:val}.toHex(${2:2})"],
+    "description": "Convert number to Hexadecimal string"
+  },
+  "To Binary": {
+    "prefix": "tobin",
+    "body": ["${1:val}.toBin(${2:8})"],
+    "description": "Convert number to Binary bit string"
+  },
+  "To BCD": {
+    "prefix": "tobcd",
+    "body": ["${1:val}.toBcd()"],
+    "description": "Convert number to Binary-Coded Decimal"
+  },
+  "UI Page Component": {
+    "prefix": "uipage",
+    "body": [
+      "var ${1:Page} = UI.page(\"views/${2:index}.html\")"
+    ],
+    "description": "Create a Zero-Hook UI Page Component"
+  },
+  "Mongo Connect & Collection": {
+    "prefix": "mongo",
+    "body": [
+      "var db = Mongo.connect(\"${1:app}.db\")",
+      "var ${2:col} = db.collection(\"${3:users}\")"
+    ],
+    "description": "Connect to native MongoDB / JSON document database"
+  },
+  "PLC Logic Engine": {
+    "prefix": "plcengine",
+    "body": [
+      "var plc = PLC.Engine(20)",
+      "var ${1:timerDone} = plc.TON(\"T0\", ${2:true}, ${3:500})",
+      "var ${4:counter} = plc.CTU(\"C0\", ${5:true}, false, ${6:10})"
+    ],
+    "description": "Create an IEC 61131-3 Industrial PLC Scan Engine"
+  },
+  "RTSP IP Camera Ingest": {
+    "prefix": "rtspstream",
+    "body": [
+      "var ${1:cam} = RTSP.stream(\"rtsp://${2:192.168.1.100:554/live}\")",
+      "${1:cam}.on(\"frame\", fn(${3:rawH264}) {",
+      "\t${4:# frame relay or AI processing}",
+      "})"
+    ],
+    "description": "Ingest live RTSP IP camera stream"
+  },
+  "Modbus Master Client": {
+    "prefix": "modbusrtu",
+    "body": [
+      "var ${1:mb} = Modbus.RTU(${2:9600}, ${3:17}, ${4:16})",
+      "var ${5:regs} = ${1:mb}.readHoldingRegisters(${6:1}, ${7:40001}, ${8:10})"
+    ],
+    "description": "Create Modbus RTU / RS-485 master client"
+  },
+  "Count Loop": {
+    "prefix": "cnt",
+    "body": ["count(${1:0}, ${2:10}, fn(${3:i}) {", "\t${4:# loop body}", "})"],
+    "description": "Universal counter loop with count()"
+  },
+  "Count 2D Grid": {
+    "prefix": "grid",
+    "body": ["count([${1:3}, ${2:4}], fn(${3:r}, ${4:c}) {", "\t${5:# grid cell [r, c]}", "})"],
+    "description": "2D Grid iteration with count([rows, cols])"
+  },
+  "Count Timed Loop": {
+    "prefix": "cntt",
+    "body": ["count(${1:0}, ${2:10}, ${3:1}, ${4:500}, fn(${5:i}) {", "\t${6:# tick body}", "})"],
+    "description": "Hardware timed loop with delay and callback"
+  },
+  "Array Master Pipeline": {
+    "prefix": "arrpipe",
+    "body": ["${1:arr}(\"?>${2:20}\", \"*${3:2}\", \"^\", \"&, \")"],
+    "description": "Transform array in 1 line: Filter -> Map -> Sort -> Join"
+  },
+  "Array Push": {
+    "prefix": "arrpush",
+    "body": ["${1:arr}(\"+\", ${2:item})"],
+    "description": "Push item to array"
+  },
+  "Array Filter": {
+    "prefix": "arrfilter",
+    "body": ["${1:arr}(\"?>${2:10}\")"],
+    "description": "Filter array by condition"
+  },
+  "Array Map": {
+    "prefix": "arrmap",
+    "body": ["${1:arr}(\"*${2:2}\")"],
+    "description": "Map/Scale every element in array"
+  },
+  "Dolphin UB Page": {
+    "prefix": "ubpage",
+    "body": [
+      "var page = UB.page({ title: \"${1:Dashboard}\", theme: \"${2:dark}\" })",
+      "page.add(UB.header({ title: \"${3:App Title}\", subtitle: \"${4:Subtitle}\", badge: \"${5:Live}\" }))",
+      "page.add(UB.grid([",
+      "\tUB.stat({ label: \"${6:RAM}\", value: System.ram().formatted, icon: \"🧠\", color: \"blue\" }),",
+      "\tUB.stat({ label: \"${7:Storage}\", value: System.storage().formatted, icon: \"💾\", color: \"purple\" }),",
+      "\tUB.stat({ label: \"${8:Miti}\", value: aja().miti, icon: \"🇳🇵\", color: \"red\" })",
+      "]))",
+      "res.html(page.render())"
+    ],
+    "description": "Generate a modern reactive UI page with Dolphin UB"
+  },
+  "System All Metrics": {
+    "prefix": "sysmetrics",
+    "body": [
+      "var sys = System.all()",
+      "println(\"RAM: \" + sys.ram.formatted)",
+      "println(\"CPU: \" + sys.cpu.formatted)",
+      "println(\"Storage: \" + sys.storage.formatted)",
+      "println(\"Uptime: \" + sys.uptime.formatted)"
+    ],
+    "description": "Read all real-time hardware metrics with System.all()"
+  },
+  "Board Chip Telemetry": {
+    "prefix": "boardchip",
+    "body": [
+      "var chip = Board.chip()",
+      "println(\"MCU: \" + chip.mcu)",
+      "println(\"Clock: \" + chip.clock_mhz + \" MHz\")",
+      "println(\"Board: \" + chip.board)"
+    ],
+    "description": "Read silicon microcontroller & chip hardware details"
+  },
+  "Nepali Date (Aja)": {
+    "prefix": "ajadate",
+    "body": [
+      "var today = aja()",
+      "println(\"नेपाली मिति: \" + today.miti)",
+      "println(\"समय: \" + today.samaya)"
+    ],
+    "description": "100-Year Nepali Bikram Sambat date and time"
+  },
+  "Titan Push Notification": {
+    "prefix": "titannotify",
+    "body": [
+      "var alertPacket = Titan.pack(0x47, 100, 0, JSON.stringify({",
+      "\ttype: \"${1:SECURITY_ALERT}\",",
+      "\tmessage: \"${2:Alert Message}\",",
+      "\tmiti: aja().miti",
+      "}))",
+      "titanServer.broadcast(alertPacket)"
+    ],
+    "description": "Broadcast multi-path WiFi/BLE/LoRa push alert via Titan Protocol"
+  }
+}
+

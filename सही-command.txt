@@ -1,0 +1,67 @@
+═══════════════════════════════════════════════════════════
+   ⚠️  "dolphin" काम गर्दैन - यो Mobile Platform हो
+═══════════════════════════════════════════════════════════
+
+
+✅ सही Commands यी हुन्:
+
+
+📌 VS Code भित्र (सबैभन्दा राम्रो):
+─────────────────────────────────────────────────────────
+
+   Ctrl + Shift + R
+   
+   (Keyboard shortcut - automatic काम गर्छ!)
+
+
+📌 VS Code Terminal मा:
+─────────────────────────────────────────────────────────
+
+   cd d:\dolphin-cpp
+   
+   .\dolphin.exe run myapp.dolphin
+
+
+📌 कुनै पनि Terminal मा (नयाँ terminal restart गरेपछि):
+─────────────────────────────────────────────────────────
+
+   dlang run myapp.dolphin
+
+
+═══════════════════════════════════════════════════════════
+🎯 ACTUAL WORKING WORKFLOW
+═══════════════════════════════════════════════════════════
+
+VS Code मा:
+
+1. File → Open Folder → d:\dolphin-cpp
+
+2. File → New File → myapp.dolphin
+
+3. Code लेख्नुहोस्:
+
+   println("Hello!")
+   var x = 10
+   println("Value: " + x)
+
+4. Save गर्नुहोस् (Ctrl + S)
+
+5. Ctrl + Shift + R थिच्नुहोस्
+
+6. Output Terminal मा देखिन्छ! ✅
+
+
+═══════════════════════════════════════════════════════════
+⚠️  नोट
+═══════════════════════════════════════════════════════════
+
+"dolphin" भन्ने command Mobile Platform को हो
+(Android app builder)
+
+Dolphin Language को लागि:
+- Ctrl + Shift + R (VS Code मा)
+- .\dolphin.exe (d:\dolphin-cpp मा)
+- dlang (global command - terminal restart पछि)
+
+
+═══════════════════════════════════════════════════════════
