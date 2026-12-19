@@ -53,7 +53,7 @@ jobs:
         run: brew install gcc make
 
       - name: Build (Release)
-        run: make RELEASE=1 -j4 dolphin
+        run: make RELEASE=1 -j4 ${{ matrix.binary }}
 
       - name: Rename binary
         run: mv ${{ matrix.binary }} ${{ matrix.artifact }}
@@ -82,7 +82,7 @@ jobs:
           cp dolphin-linux-x64 dist/dolphin-linux-x64/dolphin
           cp dolphin_runtime.hpp dolphin_hardware_runtime.hpp dist/dolphin-linux-x64/
           cp -r runtime dist/dolphin-linux-x64/
-          cp install.sh README.md INSTALL.md dist/dolphin-linux-x64/
+          cp install.sh README.md dist/dolphin-linux-x64/
           chmod +x dist/dolphin-linux-x64/dolphin dist/dolphin-linux-x64/install.sh
           tar -czf dolphin-linux-x64.tar.gz -C dist dolphin-linux-x64
 
@@ -91,7 +91,7 @@ jobs:
           cp dolphin-macos-arm64 dist/dolphin-macos-arm64/dolphin
           cp dolphin_runtime.hpp dolphin_hardware_runtime.hpp dist/dolphin-macos-arm64/
           cp -r runtime dist/dolphin-macos-arm64/
-          cp install.sh README.md INSTALL.md dist/dolphin-macos-arm64/
+          cp install.sh README.md dist/dolphin-macos-arm64/
           chmod +x dist/dolphin-macos-arm64/dolphin dist/dolphin-macos-arm64/install.sh
           tar -czf dolphin-macos-arm64.tar.gz -C dist dolphin-macos-arm64
 
@@ -100,7 +100,7 @@ jobs:
           cp dolphin-windows-x64.exe dist/dolphin-windows-x64/dolphin.exe
           cp dolphin_runtime.hpp dolphin_hardware_runtime.hpp dist/dolphin-windows-x64/
           cp -r runtime dist/dolphin-windows-x64/
-          cp install-windows.ps1 README.md INSTALL.md dist/dolphin-windows-x64/
+          cp install-windows.ps1 README.md dist/dolphin-windows-x64/
           cd dist && zip -r ../dolphin-windows-x64.zip dolphin-windows-x64 && cd ..
 
       - name: Create GitHub Release
@@ -131,7 +131,7 @@ jobs:
             | macOS ARM64 | `dolphin-macos-arm64.tar.gz` |
             | Windows x64 | `dolphin-windows-x64.zip` |
 
-            See [INSTALL.md](INSTALL.md) for full installation instructions.
+            See [README.md](README.md) for full installation instructions.
           files: |
             dolphin-linux-x64.tar.gz
             dolphin-macos-arm64.tar.gz

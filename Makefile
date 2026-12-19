@@ -27,10 +27,10 @@ endif
 
 # ── Auto-detect OS ────────────────────────────────────────
 UNAME_S := $(shell uname -s 2>/dev/null || echo Windows)
-ifeq ($(UNAME_S),Windows)
+ifneq (,$(filter MINGW% MSYS% CYGWIN% Windows,$(UNAME_S)))
   EXT = .exe
   RM  = del /f /q
-  LIBS = -lws2_32
+  LIBS = -static -lws2_32 -lpthread
 else
   EXT =
   RM  = rm -f
