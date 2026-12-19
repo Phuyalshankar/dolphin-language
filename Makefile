@@ -11,17 +11,17 @@
 # ============================================================
 
 CXX      ?= g++
-CXXFLAGS  = -std=c++17 -O2 -pthread -Wall -Wextra -Wno-unused-parameter -Iinclude -Iinclude/dolphin -I.
+CXXFLAGS  = -std=c++17 -O2 -pthread -Wall -Wextra -Wno-unused-parameter -Iinclude -Iinclude/dolphin -Iruntime -Isrc/compiler -Isrc/cli -I.
 LDFLAGS   =
 
 # ── Override for debug builds ─────────────────────────────
 ifdef DEBUG
-  CXXFLAGS = -std=c++17 -g -O0 -pthread -Wall -Wextra -DDEBUG -Iinclude -Iinclude/dolphin -I.
+  CXXFLAGS = -std=c++17 -g -O0 -pthread -Wall -Wextra -DDEBUG -Iinclude -Iinclude/dolphin -Iruntime -Isrc/compiler -Isrc/cli -I.
 endif
 
 # ── Release build (stripped, max optimisation) ────────────
 ifdef RELEASE
-  CXXFLAGS = -std=c++17 -O3 -pthread -DNDEBUG -flto -Iinclude -Iinclude/dolphin -I.
+  CXXFLAGS = -std=c++17 -O3 -pthread -DNDEBUG -flto -Iinclude -Iinclude/dolphin -Iruntime -Isrc/compiler -Isrc/cli -I.
   LDFLAGS  = -s
 endif
 
