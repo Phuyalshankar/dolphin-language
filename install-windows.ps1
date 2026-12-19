@@ -1,5 +1,5 @@
-﻿# ============================================================
-# Dolphin Language — Windows PowerShell Installer (Hardened)
+# ============================================================
+# Dolphin Language - Windows PowerShell Installer (Hardened)
 # Usage (from PowerShell):
 #   irm https://raw.githubusercontent.com/Phuyalshankar/dolphin-language/main/install-windows.ps1 | iex
 #
@@ -23,14 +23,14 @@ $ReleaseAssetUrl = "$RepoUrl/releases/latest/download/dolphin-windows-x64.zip"
 function Write-Info    { param($msg) Write-Host "[dolphin] $msg" -ForegroundColor Cyan }
 function Write-Success { param($msg) Write-Host "[OK] $msg" -ForegroundColor Green }
 function Write-Warn    { param($msg) Write-Host "[!] $msg" -ForegroundColor Yellow }
-function Write-Err     { param($msg) Write-Host "[ERR] $msg" -ForegroundColor Red; exit 1 }
+function Write-Err     { param($msg) Write-Host "[ERR] $msg" -ForegroundColor Red; return }
 
 function Repair-RuntimeHeader {
     param([string]$HeaderPath)
     if (-not (Test-Path $HeaderPath)) { return }
     $raw = [System.IO.File]::ReadAllText($HeaderPath)
     if ($raw -match '^#pragma once\\n') {
-        Write-Warn "Detected escaped '\n' corruption in $HeaderPath — repairing..."
+        Write-Warn "Detected escaped '\n' corruption in $HeaderPath - repairing..."
         $fixed = $raw -replace '\\r\\n', "`n" -replace '\\n', "`n"
         [System.IO.File]::WriteAllText($HeaderPath, $fixed, (New-Object System.Text.UTF8Encoding($false)))
         Write-Success "Repaired $HeaderPath"
@@ -135,7 +135,7 @@ $SourceDir = $null
 try {
     New-Item -ItemType Directory -Force -Path $StageDir | Out-Null
 
-    # ── Priority 1: Local source checkout ──────────────────
+    # -- Priority 1: Local source checkout ------------------
     $LocalCandidates = @(
         (Get-Location).Path,
         (Join-Path (Get-Location).Path "dolphin-language")
@@ -152,7 +152,7 @@ try {
         $BuiltExe = Join-Path $StageDir "dolphin.exe"
         Build-FromSourceDir -WorkDir $SourceDir -OutExe $BuiltExe
     } elseif (-not $FromSource) {
-        # ── Priority 2: Prebuilt GitHub Release (no git clone) ──
+        # -- Priority 2: Prebuilt GitHub Release (no git clone) --
         Write-Info "Downloading prebuilt release (no git clone)..."
         $ZipPath = Join-Path $TempRoot "dolphin-windows-x64.zip"
         try {
@@ -175,7 +175,7 @@ try {
         }
     }
 
-    # ── Priority 3: Fallback shallow git clone in temp dir ──
+    # -- Priority 3: Fallback shallow git clone in temp dir --
     if (-not $BuiltExe) {
         if (-not (Get-Command "git" -ErrorAction SilentlyContinue)) {
             throw "'git' not found and no prebuilt release was available. Install Git from https://git-scm.com"
@@ -201,13 +201,13 @@ try {
         Build-FromSourceDir -WorkDir $SourceDir -OutExe $BuiltExe
     }
 
-    # ── Safety check: never clobber a protected directory ───
+    # -- Safety check: never clobber a protected directory ---
     $ProtectedMarker = Join-Path $InstallDir ".dolphin-protected"
     if (Test-Path $ProtectedMarker) {
         Write-Warn "$InstallDir is protected (.dolphin-protected found). Updating only runtime headers safely."
     }
 
-    # ── Install binary & runtime only after build/download OK ─
+    # -- Install binary & runtime only after build/download OK -
     New-Item -ItemType Directory -Force -Path $BinDir | Out-Null
     Copy-Item $BuiltExe (Join-Path $BinDir "dolphin.exe") -Force
     Write-Success "Binary installed -> $BinDir\dolphin.exe"
@@ -215,7 +215,7 @@ try {
     Install-RuntimeFiles -SourceDir $SourceDir -TargetRuntimeDir $RuntimeDir
     Write-Success "Runtime headers installed -> $RuntimeDir"
 
-    # ── Install VS Code Extension (optional) ────────────────
+    # -- Install VS Code Extension (optional) ----------------
     $VsCodeSrc = Join-Path $SourceDir "vscode-dolphin"
     if (Test-Path $VsCodeSrc) {
         $VsCodeExtDir = "$env:USERPROFILE\.vscode\extensions\vscode-dolphin"
@@ -225,7 +225,7 @@ try {
         Write-Success "VS Code Extension installed -> $VsCodeExtDir"
     }
 
-    # ── PATH & DOLPHIN_RUNTIME setup (no duplicates) ────────
+    # -- PATH & DOLPHIN_RUNTIME setup (no duplicates) --------
     if (-not $NoPath) {
         $currentPath = [System.Environment]::GetEnvironmentVariable("Path", "User")
         $entries = @()
@@ -246,7 +246,7 @@ try {
     [System.Environment]::SetEnvironmentVariable("DOLPHIN_RUNTIME", $RuntimeDir, "User")
     Write-Success "Set DOLPHIN_RUNTIME=$RuntimeDir"
 
-    # ── Smoke test ──────────────────────────────────────────
+    # -- Smoke test ------------------------------------------
     $env:PATH = "$BinDir;$env:PATH"
     $env:DOLPHIN_RUNTIME = $RuntimeDir
 
