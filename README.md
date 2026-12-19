@@ -9,59 +9,42 @@ Dolphin is a high-performance, lightweight, transpiled programming language engi
 
 ---
 
-## ⚡ Installation (Simple & Fast)
+## ⚡ Download & Quick Install (One Command)
 
 ### 🪟 Windows (PowerShell)
-
-**Quick Install (Recommended):**
 ```powershell
-# Clone repository
-git clone https://github.com/Phuyalshankar/dolphin-language.git
-cd dolphin-language
-
-# Auto-fix and setup
-.\fix-dolphin.ps1
-
-# Test installation
-.\dolphin.exe --version
-```
-
-**Desktop Shortcuts (Optional):**
-```powershell
-# Run this to create easy-access shortcuts
-.\dolphin-launcher.bat
+irm https://raw.githubusercontent.com/Phuyalshankar/dolphin-language/main/install-windows.ps1 | iex
 ```
 
 ### 🐧 Linux / 🍎 macOS (Terminal)
 ```bash
+curl -fsSL https://raw.githubusercontent.com/Phuyalshankar/dolphin-language/main/install.sh | bash
+```
+
+> The installer downloads the prebuilt binary from [GitHub Releases](https://github.com/Phuyalshankar/dolphin-language/releases/latest) automatically (no `git clone` required). It falls back to a safe shallow source build only if no prebuilt release exists.
+
+### ✅ Verify Installation:
+```bash
+dolphin --version
+dolphin doctor
+dolphin repl
+```
+
+### 🔧 Build from Source (Optional)
+```powershell
 # Clone repository
 git clone https://github.com/Phuyalshankar/dolphin-language.git
 cd dolphin-language
 
-# Build compiler
-g++ -std=c++17 -O2 -I. -Isrc/compiler -Isrc/cli \
-    src/cli/dolphin.cpp src/cli/repl.cpp src/cli/toolchain_installer.cpp \
-    src/compiler/*.cpp -static -o dolphin
-
-# Install globally
-sudo cp dolphin /usr/local/bin/
-export DOLPHIN_RUNTIME=$(pwd)/runtime
-
-# Test
-dolphin --version
+# Run hardened installer (builds from local source)
+.\install-windows.ps1
 ```
 
-### ✅ Verify Installation:
+Linux / macOS:
 ```bash
-# Check version
-dolphin --version
-
-# Run REPL
-dolphin repl
-
-# Test program
-echo 'println("Hello Dolphin!")' > test.dolphin
-dolphin run test.dolphin
+git clone https://github.com/Phuyalshankar/dolphin-language.git
+cd dolphin-language
+chmod +x install.sh && ./install.sh
 ```
 
 ---
