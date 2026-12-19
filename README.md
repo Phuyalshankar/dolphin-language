@@ -137,6 +137,44 @@ dolphin add @dolphin/web
 dolphin add @dolphin/ub
 ```
 
+### 📦 Modular Installation (Install Each Part Separately)
+
+Every official module is fully **decoupled** and can be installed on its own —
+`core`, `mcu`, and `web` do not require anything else to be present:
+
+```bash
+# Only the language core (dynamic var, builtins, event loop, Patro calendar)
+dolphin add core
+
+# Only the embedded / hardware runtime (Arduino, ESP32, ESP8266, Proteus)
+dolphin add mcu
+
+# Only the web stack — core + data are pulled in automatically
+dolphin add web
+
+# Manage what is installed in ./dolphin_modules/
+dolphin list
+dolphin remove web
+```
+
+* Installed headers live in **`./dolphin_modules/<name>/include/`** and each
+  module carries its own **`dolphin.json`** manifest with declared dependencies.
+* `dolphin add <pkg>` resolves **transitive dependencies recursively** and breaks
+  cycles automatically (e.g. `web → data → core`) — you never install `core` by hand.
+* Modularity is enforced at compile time: a project that installs **only `core`**
+  does **not** silently gain `web`/`mcu`. A program that uses a module you have
+  not installed fails with a clear error instead of compiling against bundled code.
+
+**Module dependency graph:**
+
+```
+@dolphin/core   (always the base)
+  ├── @dolphin/data   → @dolphin/web, @dolphin/ub
+  ├── @dolphin/mcu    (standalone leaf)
+  ├── @dolphin/patro  (always bundled with core)
+  └── @dolphin/titan  → depends on web
+```
+
 ### ⚡ Execution, Build & System Commands
 ```bash
 # Fast launch project in current directory

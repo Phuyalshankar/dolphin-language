@@ -461,15 +461,20 @@ struct DBNamespace {
         
         instance["path"] = var(path);
         
-        // Auto-load if file exists
-        var file_content = File.read(var(path));
-        if (!file_content.isNull() && !file_content.toString().empty()) {
-            var parsed = JSON.parse(file_content);
-            if (parsed.isObject()) {
-                for (const auto& k : parsed.keys()) {
-                    (*data_ptr)[k.toString()] = parsed[k.toString()];
+        // Auto-load if file exists, or auto-create if missing!
+        if (File.exists(var(path)).toBool()) {
+            var file_content = File.read(var(path));
+            if (!file_content.isNull() && !file_content.toString().empty()) {
+                var parsed = JSON.parse(file_content);
+                if (parsed.isObject()) {
+                    for (const auto& k : parsed.keys()) {
+                        (*data_ptr)[k.toString()] = parsed[k.toString()];
+                    }
                 }
             }
+        } else {
+            // Auto-create database file immediately on disk!
+            File.write(var(path), var("{}"));
         }
 
         // set(key, val)

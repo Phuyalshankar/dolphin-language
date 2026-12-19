@@ -1,10 +1,8 @@
 #pragma once
 #include "async.hpp"
+#include "builtins.hpp"   // @dolphin/core — dolphin_read_file()
+#include "data.hpp"       // @dolphin/data — Template / dolphin_render_template()
 #include <fstream>
-
-struct TemplateNamespace;
-extern struct TemplateNamespace Template;
-inline var dolphin_render_template(const std::string& tpl, const var& data);
 
 // ── MIME type helper ─────────────────────────────────────────────────────────
 inline std::string dolphin_mime_type(const std::string& path) {
@@ -29,13 +27,8 @@ inline std::string dolphin_mime_type(const std::string& path) {
     return "application/octet-stream";
 }
 
-// Read file into string (binary-safe)
-inline bool dolphin_read_file(const std::string& path, std::string& out) {
-    std::ifstream f(path, std::ios::binary);
-    if (!f.is_open()) return false;
-    out.assign(std::istreambuf_iterator<char>(f), {});
-    return true;
-}
+// NOTE: dolphin_read_file() now lives in @dolphin/core (builtins.hpp) so the
+// web / data / ub modules stay independent of one another.
 
 #ifdef _WIN32
 struct WinsockInit {
@@ -347,10 +340,20 @@ public:
     }
 
     void listen(int port) {
+#ifdef _WIN32
+        WSADATA wsaData;
+        WSAStartup(MAKEWORD(2, 2), &wsaData);
+#endif
         server_sock = ::socket(AF_INET, SOCK_STREAM, 0);
         if (server_sock == INVALID_SOCKET) {
+#ifdef _WIN32
+            std::cerr << "[HTTP Server] Socket error: " << WSAGetLastError() << std::endl;
+#endif
             return;
         }
+
+        int opt = 1;
+        setsockopt(server_sock, SOL_SOCKET, SO_REUSEADDR, (const char*)&opt, sizeof(opt));
 
         sockaddr_in addr;
         memset(&addr, 0, sizeof(addr));
@@ -359,11 +362,17 @@ public:
         addr.sin_port = htons(port);
 
         if (::bind(server_sock, (sockaddr*)&addr, sizeof(addr)) == SOCKET_ERROR) {
+#ifdef _WIN32
+            std::cerr << "[HTTP Server] Bind error on port " << port << ": " << WSAGetLastError() << std::endl;
+#endif
             closesocket(server_sock);
             return;
         }
 
         if (::listen(server_sock, SOMAXCONN) == SOCKET_ERROR) {
+#ifdef _WIN32
+            std::cerr << "[HTTP Server] Listen error: " << WSAGetLastError() << std::endl;
+#endif
             closesocket(server_sock);
             return;
         }
@@ -553,7 +562,9 @@ public:
                         // Parse POST/PUT body if present (JSON or x-www-form-urlencoded)
                         var parsed_body = var(req_body);
                         if (!req_body.empty()) {
-                            if (req_body.find('=') != std::string::npos && req_body.front() != '{') {
+                            if (req_body.front() == '{' || req_body.front() == '[') {
+                                parsed_body = JSON.parse(var(req_body));
+                            } else if (req_body.find('=') != std::string::npos) {
                                 var form_map = var_object{};
                                 std::stringstream b_ss(req_body);
                                 std::string kv_pair;

@@ -47,21 +47,49 @@ function Install-RuntimeFiles {
     )
     New-Item -ItemType Directory -Force -Path $TargetRuntimeDir | Out-Null
 
-    if (Test-Path (Join-Path $SourceDir "runtime")) {
-        Copy-Item (Join-Path $SourceDir "runtime\*") $TargetRuntimeDir -Recurse -Force
-    }
-    foreach ($hdr in @("dolphin_runtime.hpp", "dolphin_hardware_runtime.hpp")) {
-        $srcHdr = Join-Path $SourceDir $hdr
-        $dstHdr = Join-Path $TargetRuntimeDir $hdr
-        if ((Test-Path $srcHdr) -and (-not (Test-Path $dstHdr))) {
-            Copy-Item $srcHdr $dstHdr -Force
+    # -- Modular install: @dolphin/core is the always-present base runtime.
+    #    Optional modules (web / data / ub / mcu / titan) live under
+    #    <InstallDir>\modules and are pulled in per-project via `dolphin add`.
+    $coreInclude = Join-Path $SourceDir "modules\core\include"
+    if (Test-Path $coreInclude) {
+        Copy-Item (Join-Path $coreInclude "*") $TargetRuntimeDir -Recurse -Force
+        Write-Info "Installed @dolphin/core as the base runtime."
+    } else {
+        # Legacy fallback (older source tree / release without modules\core).
+        if (Test-Path (Join-Path $SourceDir "runtime")) {
+            Copy-Item (Join-Path $SourceDir "runtime\*") $TargetRuntimeDir -Recurse -Force
+        }
+        foreach ($hdr in @("dolphin_runtime.hpp", "dolphin_hardware_runtime.hpp")) {
+            $srcHdr = Join-Path $SourceDir $hdr
+            $dstHdr = Join-Path $TargetRuntimeDir $hdr
+            if ((Test-Path $srcHdr) -and (-not (Test-Path $dstHdr))) {
+                Copy-Item $srcHdr $dstHdr -Force
+            }
+        }
+        Get-ChildItem -Path $SourceDir -Filter "*.hpp" -File -ErrorAction SilentlyContinue | ForEach-Object {
+            $dst = Join-Path $TargetRuntimeDir $_.Name
+            if (-not (Test-Path $dst)) {
+                Copy-Item $_.FullName $dst -Force
+            }
         }
     }
-    Get-ChildItem -Path $SourceDir -Filter "*.hpp" -File -ErrorAction SilentlyContinue | ForEach-Object {
-        $dst = Join-Path $TargetRuntimeDir $_.Name
-        if (-not (Test-Path $dst)) {
-            Copy-Item $_.FullName $dst -Force
-        }
+
+    # Hardware runtime for `dolphin flash` comes from @dolphin/mcu when present.
+    $mcuHw = Join-Path $SourceDir "modules\mcu\include\dolphin_hardware_runtime.hpp"
+    if (Test-Path $mcuHw) {
+        Copy-Item $mcuHw (Join-Path $TargetRuntimeDir "dolphin_hardware_runtime.hpp") -Force
+    } elseif (Test-Path (Join-Path $SourceDir "dolphin_hardware_runtime.hpp")) {
+        Copy-Item (Join-Path $SourceDir "dolphin_hardware_runtime.hpp") $TargetRuntimeDir -Force
+    }
+
+    # Bundle the modular packages so `dolphin add <module>` works offline.
+    $srcModules = Join-Path $SourceDir "modules"
+    if (Test-Path $srcModules) {
+        $installDir    = Split-Path $TargetRuntimeDir -Parent
+        $targetModules = Join-Path $installDir "modules"
+        New-Item -ItemType Directory -Force -Path $targetModules | Out-Null
+        Copy-Item (Join-Path $srcModules "*") $targetModules -Recurse -Force
+        Write-Info "Bundled module packages -> $targetModules"
     }
 
     Repair-RuntimeHeader (Join-Path $TargetRuntimeDir "dolphin_runtime.hpp")

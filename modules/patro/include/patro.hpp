@@ -196,78 +196,6 @@ inline void fromJulianDay(double jdn, int& year, int& month, int& day) {
     year = (int)((month > 2) ? (C - 4716) : (C - 4715));
 }
 
-// ── Pure C++ Date Structure (Zero Dependency / Embedded & Titan Bus Ready) ──
-struct BsDateRaw {
-    int year = 2000;
-    int month = 1;
-    int day = 1;
-    int bar = 0; // 0=Sunday, 6=Saturday
-    int hour = 0;
-    int min = 0;
-    int sec = 0;
-    std::string miti = "";
-    std::string monthName = "";
-    std::string barName = "";
-};
-
-inline BsDateRaw adToBsRaw(int adYear, int adMonth, int adDay, int hour = -1, int min = -1, int sec = -1) {
-    double targetJdn = toJulianDay(adYear, adMonth, adDay);
-    double currentJdn = toJulianDay(1943, 4, 14);
-
-    int bsYear = 2000;
-    int bsMonth = 1;
-    int bsDay = 1;
-
-    while (bsYear <= 2100) {
-        int daysInYear = 0;
-        for (int m = 1; m <= 12; ++m) {
-            daysInYear += getDaysInBSMonth(bsYear, m);
-        }
-        if (currentJdn + daysInYear > targetJdn) break;
-        currentJdn += daysInYear;
-        bsYear++;
-    }
-
-    while (bsMonth <= 12) {
-        int daysInMonth = getDaysInBSMonth(bsYear, bsMonth);
-        if (currentJdn + daysInMonth > targetJdn) break;
-        currentJdn += daysInMonth;
-        bsMonth++;
-    }
-
-    bsDay += (int)(targetJdn - currentJdn);
-
-    int vaarIndex = (int)(std::floor(targetJdn + 1.5)) % 7;
-    if (vaarIndex < 0) vaarIndex += 7;
-
-    BsDateRaw res;
-    res.year = bsYear;
-    res.month = bsMonth;
-    res.day = bsDay;
-    res.bar = vaarIndex;
-    res.hour = hour;
-    res.min = min;
-    res.sec = sec;
-    char buf[64];
-    snprintf(buf, sizeof(buf), "%04d-%02d-%02d", bsYear, bsMonth, bsDay);
-    res.miti = buf;
-    res.monthName = (bsMonth >= 1 && bsMonth <= 12) ? MONTHS_NP[bsMonth - 1] : "";
-    res.barName = (vaarIndex >= 0 && vaarIndex < 7) ? DAYS_NP[vaarIndex] : "";
-    return res;
-}
-
-inline BsDateRaw todayRaw() {
-    std::time_t t = std::time(nullptr);
-    std::time_t nptTime = t + 20700; // UTC + 5h 45m
-    std::tm* now = std::gmtime(&nptTime);
-    return adToBsRaw(now->tm_year + 1900, now->tm_mon + 1, now->tm_mday, now->tm_hour, now->tm_min, now->tm_sec);
-}
-
-} // namespace DolphinPatroCore
-
-#if defined(DOLPHIN_HAS_VAR) || defined(DOLPHIN_CORE) || defined(_DOLPHIN_CORE_HPP)
-namespace DolphinPatroCore {
-
 // 5. BS -> AD Date Conversion
 inline var bsToAd(int bsYear, int bsMonth, int bsDay) {
     // Anchor: 2000-01-01 BS = 1943-04-14 AD (JDN = 2430829)
@@ -502,4 +430,3 @@ struct MitiNamespace {
     }
 };
 inline MitiNamespace Miti, Aaja, Aja, NepaliDate, Patro, Date, DolphinPatro, DolphinMiti, DolphinNepaliDate;
-#endif

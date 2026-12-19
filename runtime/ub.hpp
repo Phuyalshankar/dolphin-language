@@ -15,6 +15,7 @@
  */
 
 #include "core.hpp"
+#include "data.hpp"       // @dolphin/data — Template / dolphin_render_template()
 #include <string>
 #include <vector>
 #include <map>

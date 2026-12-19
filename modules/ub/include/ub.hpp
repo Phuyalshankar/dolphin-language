@@ -15,6 +15,7 @@
  */
 
 #include "core.hpp"
+#include "data.hpp"       // @dolphin/data — Template / dolphin_render_template()
 #include <string>
 #include <vector>
 #include <map>
@@ -738,6 +739,8 @@ inline std::string compileHTML(const std::string& htmlContent, bool darkMode = f
 
 } // namespace DolphinUBEngine
 
+#include "ub_icons.hpp"
+
 // ─── 🇳🇵 Global Dolphin Native UB Runtime Namespace ───────────────────────────
 struct UBNamespace {
     var compile(const var& html) {
@@ -761,6 +764,65 @@ struct UBNamespace {
     var contrast(const var& colorName, const var& shade) {
         auto c = DolphinUBEngine::computeOKLCH(colorName.toString(), shade.toDouble());
         return var(DolphinUBEngine::computeContrastText(c));
+    }
+
+    // ─── Real-Time Dynamic Reactive Icons & Gauges (0 External Dependencies) ──
+    var icon(const var& name, const var& opts = var()) {
+        return var(DolphinIcons::getDynamicIcon(name.toString(), opts));
+    }
+
+    var wifi(const var& signal = var(100), const var& size = var(24)) {
+        return var(DolphinIcons::renderWifiIcon(signal.toDouble(), size.toInt()));
+    }
+
+    var battery(const var& percent = var(100), const var& charging = var(false), const var& size = var(24)) {
+        return var(DolphinIcons::renderBatteryIcon(percent.toDouble(), charging.toBool(), size.toInt()));
+    }
+
+    var camera(const var& recording = var(true), const var& size = var(24)) {
+        return var(DolphinIcons::renderCameraIcon(recording.toBool(), size.toInt()));
+    }
+
+    var gauge(const var& percent = var(50), const var& size = var(32), const var& label = var("")) {
+        return var(DolphinIcons::renderGaugeIcon(percent.toDouble(), size.toInt(), label.toString()));
+    }
+
+    var temp(const var& celsius = var(40), const var& size = var(24)) {
+        return var(DolphinIcons::renderThermometerIcon(celsius.toDouble(), size.toInt()));
+    }
+
+    var operator[](const std::string& k) {
+        if (k == "icon") {
+            return var([this](const std::vector<var>& args) -> var {
+                return this->icon(args.size() > 0 ? args[0] : var("circle"), args.size() > 1 ? args[1] : var());
+            });
+        }
+        if (k == "wifi") {
+            return var([this](const std::vector<var>& args) -> var {
+                return this->wifi(args.size() > 0 ? args[0] : var(100), args.size() > 1 ? args[1] : var(24));
+            });
+        }
+        if (k == "battery") {
+            return var([this](const std::vector<var>& args) -> var {
+                return this->battery(args.size() > 0 ? args[0] : var(100), args.size() > 1 ? args[1] : var(false), args.size() > 2 ? args[2] : var(24));
+            });
+        }
+        if (k == "camera" || k == "cctv") {
+            return var([this](const std::vector<var>& args) -> var {
+                return this->camera(args.size() > 0 ? args[0] : var(true), args.size() > 1 ? args[1] : var(24));
+            });
+        }
+        if (k == "gauge" || k == "meter") {
+            return var([this](const std::vector<var>& args) -> var {
+                return this->gauge(args.size() > 0 ? args[0] : var(50), args.size() > 1 ? args[1] : var(32), args.size() > 2 ? args[2] : var(""));
+            });
+        }
+        if (k == "temp" || k == "thermometer") {
+            return var([this](const std::vector<var>& args) -> var {
+                return this->temp(args.size() > 0 ? args[0] : var(40), args.size() > 1 ? args[1] : var(24));
+            });
+        }
+        return var();
     }
 };
 

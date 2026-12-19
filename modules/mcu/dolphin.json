@@ -5,6 +5,6 @@
   "author": "Phuyalshankar",
   "license": "MIT",
   "tier": "community_free",
-  "main": "include/hardware_runtime.hpp",
+  "main": "include/dolphin_hardware_runtime.hpp",
   "includes": ["include"]
 }

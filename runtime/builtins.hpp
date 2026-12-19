@@ -1838,4 +1838,14 @@ inline var dolphin_sync(const var& callable, const var& config = var()) {
     return sync(callable, config);
 }
 
+// ─── Core file helper (kept in @dolphin/core so the web/data modules
+//     stay mutually independent) ────────────────────────────────────
+// Read file into string (binary-safe)
+inline bool dolphin_read_file(const std::string& path, std::string& out) {
+    std::ifstream f(path, std::ios::binary);
+    if (!f.is_open()) return false;
+    out.assign(std::istreambuf_iterator<char>(f), {});
+    return true;
+}
+
 

@@ -263,31 +263,40 @@ static int compile_cpp(const std::string& cpp_path, const std::string& out_path,
     if (const char* f = std::getenv("DOLPHIN_FLAGS")) extra = f;
     bool verbose          = (std::getenv("DOLPHIN_VERBOSE") != nullptr);
 
-    // 1. Core runtime include
-    std::string include_flags = "-I\"" + runtime_include_dir + "\"";
+    std::string include_flags = "";
 
-    // 2. Project local dolphin_modules/
+    // 1. Project local dolphin_modules/ — explicit module selection wins over
+    //    the global runtime so a project can pull in exactly the modules it
+    //    installed with `dolphin add` (core / web / mcu / ...).
     if (std::filesystem::exists("dolphin_modules")) {
         for (const auto& entry : std::filesystem::directory_iterator("dolphin_modules")) {
             if (entry.is_directory()) {
                 std::filesystem::path inc_path = entry.path() / "include";
                 if (std::filesystem::exists(inc_path)) {
-                    include_flags += " -I\"" + inc_path.string() + "\"";
+                    include_flags += "-I\"" + inc_path.string() + "\" ";
                 }
-                include_flags += " -I\"" + entry.path().string() + "\"";
+                include_flags += "-I\"" + entry.path().string() + "\" ";
             }
         }
     }
 
-    // 3. Official built-in modules/ directory in project or alongside binary
-    std::vector<std::string> mod_roots = {"modules", runtime_include_dir + "/modules", runtime_include_dir + "/../modules"};
-    for (const auto& root : mod_roots) {
-        if (std::filesystem::exists(root)) {
-            for (const auto& entry : std::filesystem::directory_iterator(root)) {
-                if (entry.is_directory()) {
-                    std::filesystem::path inc = entry.path() / "include";
-                    if (std::filesystem::exists(inc)) {
-                        include_flags += " -I\"" + inc.string() + "\"";
+    // 2. Core runtime include (fallback base when no project modules exist)
+    include_flags += "-I\"" + runtime_include_dir + "\"";
+
+    // 3. Built-in modules/ directory (project or alongside the binary).
+    //    Only used when the project has NO explicit ./dolphin_modules/, so a
+    //    project that installed a specific set of modules stays modular and
+    //    does not silently gain access to every bundled module.
+    if (!std::filesystem::exists("dolphin_modules")) {
+        std::vector<std::string> mod_roots = {"modules", runtime_include_dir + "/modules", runtime_include_dir + "/../modules"};
+        for (const auto& root : mod_roots) {
+            if (std::filesystem::exists(root)) {
+                for (const auto& entry : std::filesystem::directory_iterator(root)) {
+                    if (entry.is_directory()) {
+                        std::filesystem::path inc = entry.path() / "include";
+                        if (std::filesystem::exists(inc)) {
+                            include_flags += " -I\"" + inc.string() + "\"";
+                        }
                     }
                 }
             }
@@ -1386,7 +1395,8 @@ static std::string normalize_module_name(const std::string& name) {
 
 static bool is_official_module(const std::string& name) {
     std::string norm = normalize_module_name(name);
-    return (norm == "web" || norm == "ub" || norm == "mcu" || norm == "patro" || norm == "data" || norm == "ws" || norm == "titan");
+    return (norm == "core" || norm == "web" || norm == "ub" || norm == "mcu" ||
+            norm == "patro" || norm == "data" || norm == "ws" || norm == "titan");
 }
 
 static void copy_dir_recursive(const std::filesystem::path& src, const std::filesystem::path& dest) {
@@ -1404,30 +1414,68 @@ static void copy_dir_recursive(const std::filesystem::path& src, const std::file
     }
 }
 
-static int install_modular_package(const std::string& pkg_input, const std::string& binary_dir) {
+// Locate the source directory of a built-in module (@dolphin/<name>).
+// Searches the project-local ./modules, the Dolphin runtime (DOLPHIN_RUNTIME /
+// DOLPHIN_HOME) and the directory next to the CLI binary.
+static std::string find_module_source(const std::string& mod_name, const std::string& binary_dir) {
+    std::vector<std::string> roots;
+    if (const char* r = std::getenv("DOLPHIN_RUNTIME")) roots.push_back(r);
+    if (const char* h = std::getenv("DOLPHIN_HOME")) {
+        roots.push_back(h);
+        roots.push_back(std::string(h) + "/dolphin-language");
+    }
+    roots.push_back(".");
+    roots.push_back(binary_dir);
+    roots.push_back(binary_dir + "/..");
+    roots.push_back(binary_dir + "/dolphin-language");
+    for (const auto& root : roots) {
+        std::string cand = root + "/modules/" + mod_name;
+        if (std::filesystem::exists(cand + "/dolphin.json")) return cand;
+    }
+    return "";
+}
+
+// Read the dependency names declared in a module's dolphin.json.
+static std::vector<std::string> read_manifest_deps(const std::string& manifest_path) {
+    std::vector<std::string> deps;
+    std::ifstream f(manifest_path);
+    if (!f.is_open()) return deps;
+    std::string line;
+    bool inside = false;
+    while (std::getline(f, line)) {
+        if (!inside && line.find("\"dependencies\"") != std::string::npos) { inside = true; continue; }
+        if (inside) {
+            if (line.find('}') != std::string::npos) { inside = false; continue; }
+            size_t q1 = line.find('"');
+            size_t q2 = line.find('"', q1 + 1);
+            if (q1 != std::string::npos && q2 != std::string::npos) {
+                std::string lib = line.substr(q1 + 1, q2 - q1 - 1);
+                if (!lib.empty()) deps.push_back(lib);
+            }
+        }
+    }
+    return deps;
+}
+
+static int install_module_recursive(const std::string& pkg_input,
+                                    const std::string& binary_dir,
+                                    std::vector<std::string>& visited) {
     std::string mod_name = normalize_module_name(pkg_input);
     std::string full_name = "@dolphin/" + mod_name;
 
-    std::cout << col_bold("📦 Resolving package: ") << col_cyan(full_name) << "...\n";
+    // Already resolved in this run (breaks cycles like web -> data -> core).
+    if (std::find(visited.begin(), visited.end(), mod_name) != visited.end()) return 0;
+    visited.push_back(mod_name);
 
-    // Search for the official module source directory
-    std::vector<std::string> search_dirs = {
-        "modules/" + mod_name,
-        binary_dir + "/modules/" + mod_name,
-        binary_dir + "/../modules/" + mod_name,
-        "d:/dolphin-cpp/modules/" + mod_name
-    };
-
-    std::string src_dir = "";
-    for (const auto& d : search_dirs) {
-        if (std::filesystem::exists(d) && std::filesystem::exists(d + "/dolphin.json")) {
-            src_dir = d;
-            break;
-        }
-    }
+    std::string src_dir = find_module_source(mod_name, binary_dir);
 
     if (src_dir.empty()) {
-        // Fallback: Check if it's an Arduino / C++ library
+        if (is_official_module(mod_name)) {
+            std::cerr << col_red("error") << ": Module source for " << full_name
+                      << " not found (looked in ./modules and the Dolphin runtime).\n";
+            return 1;
+        }
+        // Not a built-in module — fall back to an Arduino / C++ library install.
         int res = dolphin_lib_install(pkg_input);
         if (res == 0) {
             add_dependency_to_manifest(pkg_input);
@@ -1436,18 +1484,35 @@ static int install_modular_package(const std::string& pkg_input, const std::stri
         return res;
     }
 
-    // Install to ./dolphin_modules/<mod_name>/
+    // Install into ./dolphin_modules/<mod_name>/
     try {
         std::filesystem::path dest_dir = std::filesystem::path("dolphin_modules") / mod_name;
         copy_dir_recursive(src_dir, dest_dir);
-
-        add_dependency_to_manifest(full_name);
-        std::cout << col_green("  installed  ") << col_bold(full_name) << " -> ./dolphin_modules/" << mod_name << "\n";
-        return 0;
+        std::cout << col_green("  installed  ") << col_bold(full_name)
+                  << " -> ./dolphin_modules/" << mod_name << "\n";
     } catch (const std::exception& e) {
         std::cerr << col_red("error") << ": Failed to install " << full_name << ": " << e.what() << "\n";
         return 1;
     }
+
+    // Pull in dependencies automatically (every feature module depends on core).
+    for (const auto& dep : read_manifest_deps(src_dir + "/dolphin.json")) {
+        install_module_recursive(dep, binary_dir, visited);
+    }
+    return 0;
+}
+
+static int install_modular_package(const std::string& pkg_input, const std::string& binary_dir) {
+    std::string mod_name = normalize_module_name(pkg_input);
+    std::cout << col_bold("📦 Resolving package: ") << col_cyan("@dolphin/" + mod_name) << "...\n";
+
+    std::vector<std::string> visited;
+    int status = install_module_recursive(pkg_input, binary_dir, visited);
+
+    if (status == 0 && is_official_module(mod_name)) {
+        add_dependency_to_manifest("@dolphin/" + mod_name);
+    }
+    return status;
 }
 
 static int cmd_pkg_list() {

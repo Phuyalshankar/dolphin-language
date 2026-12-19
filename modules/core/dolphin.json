@@ -1,0 +1,19 @@
+{
+  "name": "@dolphin/core",
+  "version": "1.0.0",
+  "description": "Dolphin Language core runtime — dynamic var type, builtins, event loop, Patro calendar and vector base engines. Required by every Dolphin program.",
+  "author": "Phuyalshankar",
+  "license": "MIT",
+  "tier": "core",
+  "main": "include/dolphin_runtime.hpp",
+  "includes": ["include"],
+  "headers": [
+    "core.hpp",
+    "builtins.hpp",
+    "async.hpp",
+    "patro.hpp",
+    "titan_geometry_engine.hpp",
+    "titan_motion_engine.hpp",
+    "dolphin_runtime.hpp"
+  ]
+}

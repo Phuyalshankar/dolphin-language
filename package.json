@@ -8,10 +8,6 @@
     "hex": "dolphin hex src/main.dolphin uno"
   },
   "dependencies": {
-    "@dolphin/patro": "latest",
-    "@dolphin/data": "latest",
-        "@dolphin/mcu": "latest",
-    "@dolphin/ub": "latest",
-    "@dolphin/web": "latest",
-    "dht11": "latest"}
+    "@dolphin/core": "latest"
+  }
 }

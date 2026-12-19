@@ -5,5 +5,9 @@
   "author": "Phuyalshankar",
   "license": "MIT",
   "main": "include/net.hpp",
-  "includes": ["include"]
+  "includes": ["include"],
+  "dependencies": {
+    "@dolphin/core": "^1.0.0",
+    "@dolphin/data": "^1.0.0"
+  }
 }

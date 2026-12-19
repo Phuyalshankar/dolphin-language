@@ -1,10 +1,8 @@
 #pragma once
 #include "async.hpp"
+#include "builtins.hpp"   // @dolphin/core — dolphin_read_file()
+#include "data.hpp"       // @dolphin/data — Template / dolphin_render_template()
 #include <fstream>
-
-struct TemplateNamespace;
-extern struct TemplateNamespace Template;
-inline var dolphin_render_template(const std::string& tpl, const var& data);
 
 // ── MIME type helper ─────────────────────────────────────────────────────────
 inline std::string dolphin_mime_type(const std::string& path) {
@@ -29,13 +27,8 @@ inline std::string dolphin_mime_type(const std::string& path) {
     return "application/octet-stream";
 }
 
-// Read file into string (binary-safe)
-inline bool dolphin_read_file(const std::string& path, std::string& out) {
-    std::ifstream f(path, std::ios::binary);
-    if (!f.is_open()) return false;
-    out.assign(std::istreambuf_iterator<char>(f), {});
-    return true;
-}
+// NOTE: dolphin_read_file() now lives in @dolphin/core (builtins.hpp) so the
+// web / data / ub modules stay independent of one another.
 
 #ifdef _WIN32
 struct WinsockInit {
