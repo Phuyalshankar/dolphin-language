@@ -113,13 +113,20 @@ static std::string get_dolphin_dir() {
 // Find where arduino-cli keeps libraries
 static std::string get_arduino_lib_dir() {
     // Try to get from arduino-cli config
+#ifdef _WIN32
     FILE* pipe = _popen("arduino-cli config get directories.data 2>nul", "r");
-    if (!pipe) pipe = _popen("arduino-cli config get directories.data 2>/dev/null", "r");
+#else
+    FILE* pipe = popen("arduino-cli config get directories.data 2>/dev/null", "r");
+#endif
     std::string data_dir;
     if (pipe) {
         char buf[512];
         while (fgets(buf, sizeof(buf), pipe)) data_dir += buf;
+#ifdef _WIN32
         _pclose(pipe);
+#else
+        pclose(pipe);
+#endif
         // trim
         while (!data_dir.empty() && (data_dir.back() == '\n' || data_dir.back() == '\r' || data_dir.back() == ' '))
             data_dir.pop_back();

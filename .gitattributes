@@ -4,6 +4,10 @@
 *.h text eol=lf
 *.c text eol=lf
 *.dolphin text eol=lf
+*.sh text eol=lf
+*.ps1 text eol=lf
+*.yml text eol=lf
+Makefile text eol=lf
 
 # Binaries
 *.exe binary

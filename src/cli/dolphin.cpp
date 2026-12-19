@@ -34,6 +34,7 @@
 #include <stdexcept>
 #include <filesystem>
 #include <algorithm>
+#include <chrono>
 
 // Forward declarations from generator.cpp
 std::string generateCode(const std::unique_ptr<BlockStmt>& ast);
