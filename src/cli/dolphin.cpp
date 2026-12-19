@@ -1069,6 +1069,31 @@ static std::string baseName(const std::string& path) {
     return name;
 }
 
+// Locate dolphin_hardware_runtime.hpp for flash/hex. Searches the modular mcu
+// package (project ./dolphin_modules/mcu and the bundled modules/mcu) first,
+// then the classic runtime paths, so an mcu-only project stays self-contained.
+static std::string find_hardware_runtime(const std::string& binary_dir) {
+    std::vector<std::string> dirs = {
+        "dolphin_modules/mcu/include",
+        "modules/mcu/include",
+        binary_dir + "/modules/mcu/include",
+        binary_dir + "/../modules/mcu/include",
+    };
+    if (const char* r = std::getenv("DOLPHIN_RUNTIME")) dirs.push_back(std::string(r) + "/modules/mcu/include");
+    if (const char* h = std::getenv("DOLPHIN_HOME")) {
+        dirs.push_back(std::string(h) + "/modules/mcu/include");
+        dirs.push_back(std::string(h) + "/dolphin-language/modules/mcu/include");
+    }
+    for (auto& d : runtime_candidates(binary_dir, ".")) dirs.push_back(d);
+
+    for (const auto& d : dirs) {
+        std::string p = d + "/dolphin_hardware_runtime.hpp";
+        if (std::filesystem::exists(p)) return p;
+    }
+    if (std::filesystem::exists("dolphin_hardware_runtime.hpp")) return "dolphin_hardware_runtime.hpp";
+    return "";
+}
+
 static int cmd_flash(int argc, char* argv[], const std::string& binary_dir) {
     if (argc < 5) {
         std::cerr << col_red("error") << ": 'flash' requires file, board, and port arguments\n";
@@ -1137,25 +1162,14 @@ static int cmd_flash(int argc, char* argv[], const std::string& binary_dir) {
         outfile << cpp_code;
         outfile.close();
 
-        // Copy runtime header
-        std::string runtime_src = "";
-        for (auto& candidate : runtime_candidates(binary_dir, ".")) {
-            std::string try_path = candidate + "/dolphin_hardware_runtime.hpp";
-            if (std::filesystem::exists(try_path)) {
-                runtime_src = try_path;
-                break;
-            }
-        }
-        if (runtime_src.empty() && std::filesystem::exists("dolphin_hardware_runtime.hpp")) {
-            runtime_src = "dolphin_hardware_runtime.hpp";
-        }
-        if (!runtime_src.empty() && std::filesystem::exists(runtime_src)) {
-            std::filesystem::remove(sketchDir + "/dolphin_hardware_runtime.hpp");
-            std::filesystem::copy_file(runtime_src, sketchDir + "/dolphin_hardware_runtime.hpp", std::filesystem::copy_options::overwrite_existing);
-        } else {
-            std::cerr << col_red("error") << ": dolphin_hardware_runtime.hpp not found in runtime paths!\n";
+        // Copy the hardware runtime header (mcu package or classic runtime paths)
+        std::string runtime_src = find_hardware_runtime(binary_dir);
+        if (runtime_src.empty()) {
+            std::cerr << col_red("error") << ": dolphin_hardware_runtime.hpp not found. Install it with 'dolphin add mcu'.\n";
             return 1;
         }
+        std::filesystem::remove(sketchDir + "/dolphin_hardware_runtime.hpp");
+        std::filesystem::copy_file(runtime_src, sketchDir + "/dolphin_hardware_runtime.hpp", std::filesystem::copy_options::overwrite_existing);
     } catch (const SemanticError& e) {
         std::cerr << col_red("error") << ": transpilation failed:\n";
         print_semantic_error(e);
@@ -1238,22 +1252,14 @@ static int cmd_hex(int argc, char* argv[], const std::string& binary_dir) {
         outfile << cpp_code;
         outfile.close();
 
-        // Copy runtime header
-        std::string runtime_src = "";
-        for (auto& candidate : runtime_candidates(binary_dir, ".")) {
-            std::string try_path = candidate + "/dolphin_hardware_runtime.hpp";
-            if (std::filesystem::exists(try_path)) {
-                runtime_src = try_path;
-                break;
-            }
+        // Copy the hardware runtime header (mcu package or classic runtime paths)
+        std::string runtime_src = find_hardware_runtime(binary_dir);
+        if (runtime_src.empty()) {
+            std::cerr << col_red("error") << ": dolphin_hardware_runtime.hpp not found. Install it with 'dolphin add mcu'.\n";
+            return 1;
         }
-        if (runtime_src.empty() && std::filesystem::exists("dolphin_hardware_runtime.hpp")) {
-            runtime_src = "dolphin_hardware_runtime.hpp";
-        }
-        if (!runtime_src.empty() && std::filesystem::exists(runtime_src)) {
-            std::filesystem::remove(sketchDir + "/dolphin_hardware_runtime.hpp");
-            std::filesystem::copy_file(runtime_src, sketchDir + "/dolphin_hardware_runtime.hpp", std::filesystem::copy_options::overwrite_existing);
-        }
+        std::filesystem::remove(sketchDir + "/dolphin_hardware_runtime.hpp");
+        std::filesystem::copy_file(runtime_src, sketchDir + "/dolphin_hardware_runtime.hpp", std::filesystem::copy_options::overwrite_existing);
     } catch (const std::exception& e) {
         std::cerr << col_red("error") << ": transpilation failed: " << e.what() << "\n";
         return 1;
