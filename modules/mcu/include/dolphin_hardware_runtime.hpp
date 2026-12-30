@@ -990,6 +990,275 @@ struct DolphinGPIORuntime {
     }
 } DolphinGPIO;
 
+// ─── Native Titan-Bus MCU Protocol Engine (Zero-Heap SISO / Secure SISO / Macro) ──
+// Byte-for-byte compatible with D:\titan-bus (everest-bus v2.0.0):
+//   - 6-byte  SISO:        ['S','I', reg_hi, reg_lo, val_hi, val_lo]
+//   - 7-byte  Secure SISO: ['S','S', token,  reg_hi^t, reg_lo^t, val_hi^t, val_lo^t]
+//   - 24-byte Macro:       ['T','B', ver=2, cmd, sender(4), target(4), len(4), seq(4), ...]
+namespace DolphinTitanProto {
+    static constexpr uint8_t SIG_TB_HI = 0x54; // 'T'
+    static constexpr uint8_t SIG_TB_LO = 0x42; // 'B'
+    static constexpr uint8_t SIG_SI_HI = 0x53; // 'S'
+    static constexpr uint8_t SIG_SI_LO = 0x49; // 'I'
+    static constexpr uint8_t SIG_SS_HI = 0x53; // 'S'
+    static constexpr uint8_t SIG_SS_LO = 0x53; // 'S'
+    static constexpr uint8_t VERSION   = 0x02;
+    static constexpr uint16_t REG_BUS_STATUS         = 1;
+    static constexpr uint16_t REG_BUS_HEARTBEAT      = 2;
+    static constexpr uint16_t REG_RELAY_BASE         = 20000;
+    static constexpr uint16_t REG_GPIO_OUTPUT_MASK   = 20100;
+    static constexpr uint16_t REG_SENSOR_CPU_LOAD    = 30001;
+    static constexpr uint16_t REG_SENSOR_BATTERY_ADC = 30002;
+    static constexpr uint16_t REG_SENSOR_TEMPERATURE = 30003;
+    static constexpr uint16_t REG_SENSOR_WIFI_RSSI   = 30004;
+
+    inline void maskSiso(uint8_t token, uint16_t& reg, int16_t& val) {
+        uint16_t mask = (static_cast<uint16_t>(token) << 8) | static_cast<uint16_t>(token);
+        reg ^= mask;
+        val = static_cast<int16_t>(static_cast<uint16_t>(val) ^ mask);
+    }
+
+    inline uint8_t computeRollingToken(uint16_t seed, uint32_t epochSec) {
+        uint32_t mixed = (static_cast<uint32_t>(seed) ^ (epochSec & 0xFFFFu)) * 109u + 89u;
+        return static_cast<uint8_t>(mixed & 0xFFu);
+    }
+}
+
+struct TitanBusHardwareNamespace {
+#ifdef __AVR__
+    static constexpr uint16_t RING_SZ   = 64;
+    static constexpr uint8_t  MAX_BINDS = 8;
+    static constexpr uint8_t  MAX_REGS  = 8;
+#else
+    static constexpr uint16_t RING_SZ   = 256;
+    static constexpr uint8_t  MAX_BINDS = 32;
+    static constexpr uint8_t  MAX_REGS  = 64;
+#endif
+    struct PinBind { uint16_t reg; int8_t pin; };
+    struct RegSlot { uint16_t reg; int16_t val; bool used; };
+
+    uint32_t myNodeId = 101;
+    uint32_t seqNo = 1;
+    uint16_t rxHead = 0;
+    uint8_t rxBuf[RING_SZ];
+    PinBind binds[MAX_BINDS];
+    uint8_t bindCount = 0;
+    RegSlot regs[MAX_REGS];
+    bool autoGpioEnabled = false;
+    bool echoAckEnabled = true;
+    var sisoCallback;
+    var macroCallback;
+
+    TitanBusHardwareNamespace() {
+        for (uint8_t i = 0; i < MAX_REGS; ++i) regs[i] = {0, 0, false};
+        for (uint8_t i = 0; i < MAX_BINDS; ++i) binds[i] = {0, -1};
+    }
+
+    var init(const var& id = var(101)) {
+        myNodeId = static_cast<uint32_t>(id.toInt());
+        rxHead = 0;
+        seqNo = 1;
+        setLocalReg(DolphinTitanProto::REG_BUS_STATUS, 1);
+        emitSiso(var((int)DolphinTitanProto::REG_BUS_STATUS), var(1));
+        return var(true);
+    }
+
+    var nodeId() const { return var((long long)myNodeId); }
+
+    var autoGpio(const var& enabled) {
+        autoGpioEnabled = enabled.toBool();
+        return var(autoGpioEnabled);
+    }
+
+    var echoAck(const var& enabled) {
+        echoAckEnabled = enabled.toBool();
+        return var(echoAckEnabled);
+    }
+
+    var bindPin(const var& regV, const var& pinV) {
+        uint16_t reg = static_cast<uint16_t>(regV.toInt());
+        int8_t pinNum = static_cast<int8_t>(pinV.toInt());
+        ::pinMode(pinNum, OUTPUT);
+        for (uint8_t i = 0; i < bindCount; ++i) {
+            if (binds[i].reg == reg) { binds[i].pin = pinNum; return var(true); }
+        }
+        if (bindCount < MAX_BINDS) {
+            binds[bindCount++] = {reg, pinNum};
+            return var(true);
+        }
+        return var(false);
+    }
+
+    var onSiso(const var& cb) {
+        sisoCallback = cb;
+        return var(true);
+    }
+
+    var onPacket(const var& cb) {
+        macroCallback = cb;
+        return var(true);
+    }
+
+    void setLocalReg(uint16_t reg, int16_t val) {
+        for (uint8_t i = 0; i < MAX_REGS; ++i) {
+            if (regs[i].used && regs[i].reg == reg) { regs[i].val = val; return; }
+        }
+        for (uint8_t i = 0; i < MAX_REGS; ++i) {
+            if (!regs[i].used) { regs[i] = {reg, val, true}; return; }
+        }
+        regs[0] = {reg, val, true};
+    }
+
+    int16_t getLocalReg(uint16_t reg) const {
+        for (uint8_t i = 0; i < MAX_REGS; ++i) {
+            if (regs[i].used && regs[i].reg == reg) return regs[i].val;
+        }
+        return 0;
+    }
+
+    var emitSiso(const var& regV, const var& valV) {
+        uint16_t reg = static_cast<uint16_t>(regV.toInt());
+        int16_t val = static_cast<int16_t>(valV.toInt());
+        setLocalReg(reg, val);
+        uint8_t pkt[6] = {
+            DolphinTitanProto::SIG_SI_HI,
+            DolphinTitanProto::SIG_SI_LO,
+            static_cast<uint8_t>((reg >> 8) & 0xFFu),
+            static_cast<uint8_t>(reg & 0xFFu),
+            static_cast<uint8_t>((static_cast<uint16_t>(val) >> 8) & 0xFFu),
+            static_cast<uint8_t>(static_cast<uint16_t>(val) & 0xFFu),
+        };
+        Serial.write(pkt, 6);
+        return var(true);
+    }
+
+    var siso(const var& regV, const var& valV) { return emitSiso(regV, valV); }
+    var write(const var& regV, const var& valV) { return emitSiso(regV, valV); }
+    var read(const var& regV) const { return var((int)getLocalReg(static_cast<uint16_t>(regV.toInt()))); }
+
+    var emitSecureSiso(const var& regV, const var& valV, const var& tokenV) {
+        uint16_t reg = static_cast<uint16_t>(regV.toInt());
+        int16_t val = static_cast<int16_t>(valV.toInt());
+        uint8_t token = static_cast<uint8_t>(tokenV.toInt() & 0xFF);
+        setLocalReg(reg, val);
+        uint16_t mReg = reg;
+        int16_t mVal = val;
+        DolphinTitanProto::maskSiso(token, mReg, mVal);
+        uint8_t pkt[7] = {
+            DolphinTitanProto::SIG_SS_HI,
+            DolphinTitanProto::SIG_SS_LO,
+            token,
+            static_cast<uint8_t>((mReg >> 8) & 0xFFu),
+            static_cast<uint8_t>(mReg & 0xFFu),
+            static_cast<uint8_t>((static_cast<uint16_t>(mVal) >> 8) & 0xFFu),
+            static_cast<uint8_t>(static_cast<uint16_t>(mVal) & 0xFFu),
+        };
+        Serial.write(pkt, 7);
+        return var(true);
+    }
+
+    void dispatchSiso(uint16_t reg, int16_t val) {
+        setLocalReg(reg, val);
+        bool acted = false;
+        for (uint8_t i = 0; i < bindCount; ++i) {
+            if (binds[i].reg == reg && binds[i].pin >= 0) {
+                ::digitalWrite(binds[i].pin, val ? HIGH : LOW);
+                acted = true;
+            }
+        }
+        if (autoGpioEnabled && reg >= DolphinTitanProto::REG_RELAY_BASE &&
+            reg < DolphinTitanProto::REG_RELAY_BASE + 64) {
+            int pinNum = static_cast<int>(reg - DolphinTitanProto::REG_RELAY_BASE);
+            ::pinMode(pinNum, OUTPUT);
+            ::digitalWrite(pinNum, val ? HIGH : LOW);
+            acted = true;
+        }
+        if (sisoCallback.isFunction()) {
+            sisoCallback(var((int)reg), var((int)val));
+            acted = true;
+        }
+        if (acted && echoAckEnabled) {
+            uint8_t ack[6] = {
+                DolphinTitanProto::SIG_SI_HI,
+                DolphinTitanProto::SIG_SI_LO,
+                static_cast<uint8_t>((reg >> 8) & 0xFFu),
+                static_cast<uint8_t>(reg & 0xFFu),
+                static_cast<uint8_t>((static_cast<uint16_t>(val) >> 8) & 0xFFu),
+                static_cast<uint8_t>(static_cast<uint16_t>(val) & 0xFFu),
+            };
+            Serial.write(ack, 6);
+        }
+    }
+
+    void feedByte(uint8_t b) {
+        if (rxHead >= RING_SZ) rxHead = 0;
+        rxBuf[rxHead++] = b;
+
+        if (rxHead == 1) {
+            if (b != DolphinTitanProto::SIG_SI_HI && b != DolphinTitanProto::SIG_TB_HI) {
+                rxHead = 0;
+            }
+            return;
+        }
+        if (rxHead == 2) {
+            bool isSI = (rxBuf[0] == DolphinTitanProto::SIG_SI_HI && rxBuf[1] == DolphinTitanProto::SIG_SI_LO);
+            bool isSS = (rxBuf[0] == DolphinTitanProto::SIG_SS_HI && rxBuf[1] == DolphinTitanProto::SIG_SS_LO);
+            bool isTB = (rxBuf[0] == DolphinTitanProto::SIG_TB_HI && rxBuf[1] == DolphinTitanProto::SIG_TB_LO);
+            if (!isSI && !isSS && !isTB) {
+                // Re-anchor in case this byte starts a new frame.
+                if (b == DolphinTitanProto::SIG_SI_HI || b == DolphinTitanProto::SIG_TB_HI) {
+                    rxBuf[0] = b;
+                    rxHead = 1;
+                } else {
+                    rxHead = 0;
+                }
+            }
+            return;
+        }
+
+        // 1. 6-byte SISO ('SI')
+        if (rxBuf[0] == DolphinTitanProto::SIG_SI_HI && rxBuf[1] == DolphinTitanProto::SIG_SI_LO && rxHead >= 6) {
+            uint16_t reg = (static_cast<uint16_t>(rxBuf[2]) << 8) | static_cast<uint16_t>(rxBuf[3]);
+            int16_t val = static_cast<int16_t>((static_cast<uint16_t>(rxBuf[4]) << 8) | static_cast<uint16_t>(rxBuf[5]));
+            rxHead = 0;
+            dispatchSiso(reg, val);
+            return;
+        }
+        // 2. 7-byte Secure SISO ('SS')
+        if (rxBuf[0] == DolphinTitanProto::SIG_SS_HI && rxBuf[1] == DolphinTitanProto::SIG_SS_LO && rxHead >= 7) {
+            uint8_t token = rxBuf[2];
+            uint16_t reg = (static_cast<uint16_t>(rxBuf[3]) << 8) | static_cast<uint16_t>(rxBuf[4]);
+            int16_t val = static_cast<int16_t>((static_cast<uint16_t>(rxBuf[5]) << 8) | static_cast<uint16_t>(rxBuf[6]));
+            DolphinTitanProto::maskSiso(token, reg, val);
+            rxHead = 0;
+            dispatchSiso(reg, val);
+            return;
+        }
+        // 3. 24-byte Macro ('TB') with cmd < 64 dispatch
+        if (rxBuf[0] == DolphinTitanProto::SIG_TB_HI && rxBuf[1] == DolphinTitanProto::SIG_TB_LO && rxHead >= 24) {
+            uint16_t pLen = (static_cast<uint16_t>(rxBuf[14]) << 8) | static_cast<uint16_t>(rxBuf[15]);
+            uint16_t total = static_cast<uint16_t>(24 + pLen);
+            if (total > RING_SZ) { rxHead = 0; return; }
+            if (rxHead >= total) {
+                uint8_t cmd = rxBuf[3];
+                if (cmd < 64 && macroCallback.isFunction()) {
+                    macroCallback(var((int)cmd), var((int)pLen));
+                }
+                rxHead = 0;
+            }
+        }
+    }
+
+    var poll() {
+        while (Serial.available() > 0) {
+            int ch = Serial.read();
+            if (ch < 0) break;
+            feedByte(static_cast<uint8_t>(ch));
+        }
+        return var(true);
+    }
+} Titan;
+
 namespace DolphinRuntime {
     inline std::vector<Pin*>& pollRegistry() {
         static std::vector<Pin*> registry;
@@ -997,6 +1266,7 @@ namespace DolphinRuntime {
     }
     inline void pollPins() {
         for (Pin* p : pollRegistry()) p->poll();
+        Titan.poll();
 #if defined(ESP8266) || defined(ESP32)
         if (global_esp_web_server) {
             global_esp_web_server->handleClient();

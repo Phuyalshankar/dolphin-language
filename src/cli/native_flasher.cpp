@@ -842,12 +842,22 @@ bool flash_esp_rom(SerialTransport& port,
         }
     }
 
-    // 4. FLASH_END (reboot = 0 triggers exit/boot, 1 stays in loader).
+    // 4. FLASH_END.
+    // On ESP8266 ROM (without stub), sending reboot=0 after larger images can
+    // return status=1, error=6 before the chip re-maps flash. When we follow
+    // with an RTS hardware reset, always pass reboot=1 (stay in loader) and
+    // let esp_pulse_hard_reset() cleanly boot the newly written image.
     std::vector<uint8_t> end_payload;
-    append_le32(end_payload, opts.hard_reset_after ? 0u : 1u);
+    uint32_t end_flag = (opts.hard_reset_after && !opts.is_esp32) ? 1u : (opts.hard_reset_after ? 0u : 1u);
+    append_le32(end_payload, end_flag);
+    std::string end_err;
     if (!esp_send_cmd(port, ESP_FLASH_END, end_payload, 0, opts.is_esp32,
-                      opts.timeout_ms, error)) {
-        return false;
+                      opts.timeout_ms, end_err)) {
+        if (!(!opts.is_esp32 && opts.hard_reset_after &&
+              end_err.find("error=6") != std::string::npos)) {
+            error = end_err;
+            return false;
+        }
     }
 
     if (opts.hard_reset_after) {

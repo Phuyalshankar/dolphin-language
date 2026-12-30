@@ -1194,6 +1194,351 @@ static void print_board_choices(std::ostream& out) {
     }
 }
 
+// Detect a .dolp binary capsule path (case-insensitive).
+static bool is_dolp_file(const std::string& path) {
+    std::string ext = std::filesystem::path(path).extension().string();
+    std::transform(ext.begin(), ext.end(), ext.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return ext == ".dolp";
+}
+
+static std::string escape_c_string(const std::string& s) {
+    std::string out;
+    out.reserve(s.size() + 4);
+    for (char c : s) {
+        if (c == '\\' || c == '"') { out.push_back('\\'); out.push_back(c); }
+        else if (c == '\n') out += "\\n";
+        else if (c == '\r') out += "\\r";
+        else out.push_back(c);
+    }
+    return out;
+}
+
+struct DolpWifiConfig {
+    std::string ap_ssid;
+    std::string ap_pass = "12345678";
+    std::string sta_ssid;
+    std::string sta_pass;
+};
+
+static void parse_dolp_wifi_flags(int argc, char* argv[], int start_idx,
+                                  DolpWifiConfig& cfg) {
+    for (int i = start_idx; i < argc; ++i) {
+        std::string a = argv[i];
+        if (a == "--ap-ssid" && i + 1 < argc) cfg.ap_ssid = argv[++i];
+        else if (a == "--ap-pass" && i + 1 < argc) cfg.ap_pass = argv[++i];
+        else if (a == "--ssid" && i + 1 < argc) cfg.sta_ssid = argv[++i];
+        else if (a == "--pass" && i + 1 < argc) cfg.sta_pass = argv[++i];
+    }
+}
+
+// Bake a Danphe `.dolp` binary capsule (DLS1 server bundle or raw UI capsule)
+// into a PROGMEM header + standalone ESP8266/ESP32 HTTP & Titan-Bus server sketch.
+// No arduino-cli or Node bundler required.
+static bool prepare_dolp_sketch(const std::string& dolp_path,
+                                const std::string& binary_dir,
+                                const std::string& name,
+                                const dolphin_mcu::BoardSpec& board,
+                                const DolpWifiConfig& wifi,
+                                std::string& sketch_dir,
+                                std::string& sketch_file) {
+    if (board.family != dolphin_mcu::Family::ESP8266 &&
+        board.family != dolphin_mcu::Family::ESP32) {
+        std::cerr << col_red("error")
+                  << ": direct .dolp flashing requires esp8266 or esp32 (Wi-Fi + flash size).\n";
+        return false;
+    }
+
+    std::ifstream in(dolp_path, std::ios::binary);
+    if (!in) {
+        std::cerr << col_red("error") << ": cannot open .dolp file: " << dolp_path << "\n";
+        return false;
+    }
+    std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)),
+                               std::istreambuf_iterator<char>());
+    in.close();
+    if (bytes.empty()) {
+        std::cerr << col_red("error") << ": .dolp file is empty: " << dolp_path << "\n";
+        return false;
+    }
+
+    sketch_dir = name + "_sketch";
+    sketch_file = sketch_dir + "/" + name + "_sketch.ino";
+    std::error_code ec;
+    std::filesystem::create_directories(sketch_dir, ec);
+    if (ec) {
+        std::cerr << col_red("error") << ": cannot create sketch directory " << sketch_dir << "\n";
+        return false;
+    }
+
+    // 1. Write PROGMEM bundle header.
+    std::string hdr_path = sketch_dir + "/dolp_bundle.h";
+    std::ofstream hdr(hdr_path);
+    if (!hdr) {
+        std::cerr << col_red("error") << ": cannot write " << hdr_path << "\n";
+        return false;
+    }
+    hdr << "#pragma once\n"
+        << "#include <stdint.h>\n"
+        << "#ifdef ESP8266\n#include <pgmspace.h>\n#else\n#ifndef PROGMEM\n#define PROGMEM\n#endif\n#endif\n\n"
+        << "static const uint32_t MCU_DOLP_BUNDLE_LEN = " << bytes.size() << "u;\n"
+        << "static const uint8_t MCU_DOLP_BUNDLE[] PROGMEM = {\n";
+    static const char* kHex = "0123456789abcdef";
+    std::string line;
+    line.reserve(128);
+    for (size_t i = 0; i < bytes.size(); ++i) {
+        if ((i % 16) == 0) line = "    ";
+        line += "0x";
+        line.push_back(kHex[(bytes[i] >> 4) & 0xFu]);
+        line.push_back(kHex[bytes[i] & 0xFu]);
+        if (i + 1 < bytes.size()) line += ",";
+        if ((i % 16) == 15 || i + 1 == bytes.size()) {
+            hdr << line << "\n";
+            line.clear();
+        }
+    }
+    hdr << "};\n";
+    hdr.close();
+
+    // 2. Copy dolphin_hardware_runtime.hpp so Titan-Bus SISO works alongside HTTP.
+    std::string runtime_src = find_hardware_runtime(binary_dir);
+    if (runtime_src.empty()) {
+        std::cerr << col_red("error") << ": dolphin_hardware_runtime.hpp not found.\n";
+        return false;
+    }
+    std::string runtime_dst = sketch_dir + "/dolphin_hardware_runtime.hpp";
+    std::filesystem::remove(runtime_dst, ec);
+    ec.clear();
+    std::filesystem::copy_file(runtime_src, runtime_dst,
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    if (ec) {
+        std::cerr << col_red("error") << ": cannot copy hardware runtime: " << ec.message() << "\n";
+        return false;
+    }
+
+    // 3. Emit standalone DLS1 / raw .dolp HTTP + Titan-Bus SISO server sketch.
+    std::string ap_ssid = wifi.ap_ssid.empty() ? ("Danphe-" + name) : wifi.ap_ssid;
+    if (ap_ssid.size() > 31) ap_ssid = ap_ssid.substr(0, 31);
+    std::ofstream sk(sketch_file);
+    if (!sk) {
+        std::cerr << col_red("error") << ": cannot write " << sketch_file << "\n";
+        return false;
+    }
+    sk << R"INO(// Auto-generated by Dolphin CLI for direct .dolp flashing (no arduino-cli)
+#include <Arduino.h>
+#include "dolphin_hardware_runtime.hpp"
+#include "dolp_bundle.h"
+
+static const char* AP_SSID  = ")INO" << escape_c_string(ap_ssid) << R"INO(";
+static const char* AP_PASS  = ")INO" << escape_c_string(wifi.ap_pass) << R"INO(";
+static const char* STA_SSID = ")INO" << escape_c_string(wifi.sta_ssid) << R"INO(";
+static const char* STA_PASS = ")INO" << escape_c_string(wifi.sta_pass) << R"INO(";
+static const char* BUNDLE_NAME = ")INO" << escape_c_string(name) << R"INO(";
+
+static WebServerClass httpServer(80);
+
+static bool g_bundleOk = false;
+static uint32_t g_sectionCount = 0;
+static uint32_t g_uiOff = 0, g_uiLen = 0;
+static uint32_t g_bootOff = 0, g_bootLen = 0;
+static uint32_t g_dbOff = 0, g_dbLen = 0;
+static char g_dbEngine[24] = "";
+static char g_dbTarget[48] = "";
+static char g_dbRoute[48] = "";
+
+static uint32_t bundleU32(uint32_t off) {
+    uint8_t b[4];
+    memcpy_P(b, MCU_DOLP_BUNDLE + off, 4);
+    return (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
+}
+
+static uint32_t bundleReadStr16(uint32_t off, char* out, size_t cap) {
+    uint8_t lb[2];
+    memcpy_P(lb, MCU_DOLP_BUNDLE + off, 2);
+    uint16_t len = (uint16_t)lb[0] | ((uint16_t)lb[1] << 8);
+    size_t n = (len < (cap - 1)) ? len : (cap - 1);
+    memcpy_P(out, MCU_DOLP_BUNDLE + off + 2, n);
+    out[n] = '\0';
+    return off + 2 + (uint32_t)len;
+}
+
+static bool bundleFindSection(uint8_t wanted, uint32_t &payloadOff, uint32_t &payloadLen) {
+    if (MCU_DOLP_BUNDLE_LEN < 16) return false;
+    uint8_t hdr[16];
+    memcpy_P(hdr, MCU_DOLP_BUNDLE, 16);
+    if (hdr[0] != 'D' || hdr[1] != 'L' || hdr[2] != 'S' || hdr[3] != '1') return false;
+    uint16_t count = (uint16_t)hdr[8] | ((uint16_t)hdr[9] << 8);
+    uint32_t off = 16;
+    for (uint16_t i = 0; i < count; i++) {
+        if (off + 5 > MCU_DOLP_BUNDLE_LEN) return false;
+        uint8_t sh[5];
+        memcpy_P(sh, MCU_DOLP_BUNDLE + off, 5);
+        uint32_t len = (uint32_t)sh[1] | ((uint32_t)sh[2] << 8) | ((uint32_t)sh[3] << 16) | ((uint32_t)sh[4] << 24);
+        if (off + 5 + len > MCU_DOLP_BUNDLE_LEN) return false;
+        if (sh[0] == wanted) {
+            payloadOff = off + 5;
+            payloadLen = len;
+            return true;
+        }
+        off += 5 + len;
+    }
+    return false;
+}
+
+static void bundleParse() {
+    if (MCU_DOLP_BUNDLE_LEN < 16) return;
+    uint8_t hdr[16];
+    memcpy_P(hdr, MCU_DOLP_BUNDLE, 16);
+    g_bundleOk = (hdr[0] == 'D' && hdr[1] == 'L' && hdr[2] == 'S' && hdr[3] == '1');
+    if (!g_bundleOk) return;
+    g_sectionCount = (uint16_t)hdr[8] | ((uint16_t)hdr[9] << 8);
+    uint32_t off = 0, len = 0;
+    if (bundleFindSection(0x06, off, len) && len >= 8) {
+        g_uiLen = bundleU32(off);
+        g_uiOff = off + 4;
+        if (g_uiOff + g_uiLen + 4 <= off + len) {
+            g_bootLen = bundleU32(g_uiOff + g_uiLen);
+            g_bootOff = g_uiOff + g_uiLen + 4;
+            if (g_bootOff + g_bootLen > off + len) g_bootLen = 0;
+        }
+    }
+    if (bundleFindSection(0x0F, off, len)) {
+        uint32_t cur = off;
+        cur = bundleReadStr16(cur, g_dbEngine, sizeof(g_dbEngine));
+        cur = bundleReadStr16(cur, g_dbTarget, sizeof(g_dbTarget));
+        cur = bundleReadStr16(cur, g_dbRoute, sizeof(g_dbRoute));
+        if (cur + 5 <= off + len) {
+            cur += 1;
+            g_dbLen = bundleU32(cur);
+            cur += 4;
+            g_dbOff = cur;
+            if (g_dbOff + g_dbLen > off + len) g_dbLen = 0;
+        }
+    }
+}
+
+static void streamBundleSlice(uint32_t off, uint32_t len, const char* contentType, bool isGzip) {
+    httpServer.sendHeader("Access-Control-Allow-Origin", "*");
+    if (isGzip) httpServer.sendHeader("Content-Encoding", "gzip");
+    httpServer.setContentLength(len);
+    httpServer.send(200, contentType, "");
+    WiFiClient client = httpServer.client();
+    uint8_t chunk[1024];
+    uint32_t done = 0;
+    while (done < len && client.connected()) {
+        uint32_t n = (len - done > sizeof(chunk)) ? sizeof(chunk) : (len - done);
+        memcpy_P(chunk, MCU_DOLP_BUNDLE + off + done, n);
+        size_t written = client.write(chunk, n);
+        if (written == 0) break;
+        done += written;
+        yield();
+    }
+}
+
+static void handleStatus() {
+    String s = "{\"status\":\"ok\",\"bundle\":\"";
+    s += BUNDLE_NAME;
+    s += "\",\"dls1\":";
+    s += g_bundleOk ? "true" : "false";
+    s += ",\"bundleBytes\":" + String(MCU_DOLP_BUNDLE_LEN);
+    s += ",\"sections\":" + String(g_sectionCount);
+    s += ",\"uiDolpBytes\":" + String(g_uiLen);
+    s += ",\"bootHtmlGzBytes\":" + String(g_bootLen);
+    s += ",\"dbBytes\":" + String(g_dbLen);
+    s += ",\"freeHeap\":" + String(ESP.getFreeHeap());
+    s += ",\"apIp\":\"" + WiFi.softAPIP().toString() + "\"";
+    s += ",\"staIp\":\"" + WiFi.localIP().toString() + "\"}";
+    httpServer.sendHeader("Access-Control-Allow-Origin", "*");
+    httpServer.send(200, "application/json", s);
+}
+
+static void handleSiso() {
+    httpServer.sendHeader("Access-Control-Allow-Origin", "*");
+    if (!httpServer.hasArg("reg")) {
+        httpServer.send(400, "application/json", "{\"error\":\"missing reg\"}");
+        return;
+    }
+    int reg = httpServer.arg("reg").toInt();
+    if (httpServer.hasArg("val")) {
+        int val = httpServer.arg("val").toInt();
+        Titan.dispatchSiso((uint16_t)reg, (int16_t)val);
+    }
+    String s = "{\"reg\":" + String(reg) + ",\"val\":" + String((int)Titan.getLocalReg((uint16_t)reg)) + "}";
+    httpServer.send(200, "application/json", s);
+}
+
+static void handleRequest() {
+    String path = httpServer.uri();
+    int q = path.indexOf('?');
+    if (q >= 0) path = path.substring(0, q);
+    if (path == "/api/status") { handleStatus(); return; }
+    if (path == "/api/siso") { handleSiso(); return; }
+    if (path == "/" || path == "/index.html") {
+        if (g_bootLen > 0) {
+            streamBundleSlice(g_bootOff, g_bootLen, "text/html; charset=utf-8", true);
+            return;
+        }
+        streamBundleSlice(0, MCU_DOLP_BUNDLE_LEN, "application/octet-stream", false);
+        return;
+    }
+    if (path == "/app.dolp" || path == "/ui.dolp") {
+        if (g_uiLen > 0) {
+            streamBundleSlice(g_uiOff, g_uiLen, "application/octet-stream", false);
+            return;
+        }
+        streamBundleSlice(0, MCU_DOLP_BUNDLE_LEN, "application/octet-stream", false);
+        return;
+    }
+    if (path == "/server.dolp" || path == "/bundle.dolp") {
+        streamBundleSlice(0, MCU_DOLP_BUNDLE_LEN, "application/octet-stream", false);
+        return;
+    }
+    if (g_dbLen > 0 && g_dbRoute[0] != '\0' && path == String(g_dbRoute)) {
+        streamBundleSlice(g_dbOff, g_dbLen, "application/octet-stream", false);
+        return;
+    }
+    if (path == "/favicon.ico") { httpServer.send(204, "text/plain", ""); return; }
+    if (g_bootLen > 0 && path.indexOf('.') < 0) {
+        streamBundleSlice(g_bootOff, g_bootLen, "text/html; charset=utf-8", true);
+        return;
+    }
+    httpServer.send(404, "text/plain", "Dolphin .dolp MCU: asset not found");
+}
+
+void setup() {
+    Serial.begin(115200);
+    delay(200);
+    bundleParse();
+    Titan.init(201);
+    WiFi.mode(strlen(STA_SSID) > 0 ? WIFI_AP_STA : WIFI_AP);
+    WiFi.softAP(AP_SSID, AP_PASS);
+    if (strlen(STA_SSID) > 0) WiFi.begin(STA_SSID, STA_PASS);
+
+    httpServer.on("/", HTTP_GET, handleRequest);
+    httpServer.on("/api/status", HTTP_GET, handleRequest);
+    httpServer.on("/api/siso", HTTP_GET, handleRequest);
+    httpServer.on("/api/siso", HTTP_POST, handleRequest);
+    httpServer.onNotFound(handleRequest);
+    httpServer.begin();
+
+    Serial.println();
+    Serial.print("dolp ready: "); Serial.print(BUNDLE_NAME);
+    Serial.print(" ("); Serial.print(MCU_DOLP_BUNDLE_LEN);
+    Serial.print(" B, dls1="); Serial.print(g_bundleOk ? "true" : "false");
+    Serial.print(") http://"); Serial.println(WiFi.softAPIP());
+}
+
+void loop() {
+    httpServer.handleClient();
+    Titan.poll();
+}
+)INO";
+    sk.close();
+    std::cout << col_cyan("  baked  ") << dolp_path << " (" << bytes.size()
+              << " bytes) -> " << hdr_path << " (AP: " << ap_ssid << ")\n";
+    return true;
+}
+
 // Transpile a .dolphin source for a hardware board and stage the generated
 // sketch + hardware runtime header in <name>_sketch/.
 static bool prepare_hardware_sketch(const std::string& filename,
@@ -1307,10 +1652,20 @@ static int cmd_flash(int argc, char* argv[], const std::string& binary_dir) {
 
     std::string name = baseName(filename);
     std::string sketch_dir, sketch_file;
-    std::cout << "Transpiling " << filename << " for " << board->name
-              << " (" << board->family_name << ")...\n";
-    if (!prepare_hardware_sketch(filename, binary_dir, name, sketch_dir, sketch_file))
-        return 1;
+    if (is_dolp_file(filename)) {
+        DolpWifiConfig wifi;
+        parse_dolp_wifi_flags(argc, argv, 5, wifi);
+        std::cout << "Packaging .dolp capsule " << filename << " for " << board->name
+                  << " (" << board->family_name << ")...\n";
+        if (!prepare_dolp_sketch(filename, binary_dir, name, *board, wifi,
+                                 sketch_dir, sketch_file))
+            return 1;
+    } else {
+        std::cout << "Transpiling " << filename << " for " << board->name
+                  << " (" << board->family_name << ")...\n";
+        if (!prepare_hardware_sketch(filename, binary_dir, name, sketch_dir, sketch_file))
+            return 1;
+    }
 
     bool verbose = is_verbose_env();
 
@@ -1522,9 +1877,18 @@ static int cmd_hex(int argc, char* argv[], const std::string& binary_dir) {
 
     std::string name = baseName(filename);
     std::string sketch_dir, sketch_file;
-    std::cout << "Transpiling " << filename << " for " << board->name << "...\n";
-    if (!prepare_hardware_sketch(filename, binary_dir, name, sketch_dir, sketch_file))
-        return 1;
+    if (is_dolp_file(filename)) {
+        DolpWifiConfig wifi;
+        parse_dolp_wifi_flags(argc, argv, 4, wifi);
+        std::cout << "Packaging .dolp capsule " << filename << " for " << board->name << "...\n";
+        if (!prepare_dolp_sketch(filename, binary_dir, name, *board, wifi,
+                                 sketch_dir, sketch_file))
+            return 1;
+    } else {
+        std::cout << "Transpiling " << filename << " for " << board->name << "...\n";
+        if (!prepare_hardware_sketch(filename, binary_dir, name, sketch_dir, sketch_file))
+            return 1;
+    }
 
     bool verbose = is_verbose_env();
     std::string hex_dir = "src/hex";
