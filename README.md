@@ -1,6 +1,6 @@
 # 🐬 Dolphin Programming Language (v2.0)
 
-[![Build & Tests](https://github.com/Phuyalshankar/dolphin-language/actions/workflows/release.yml/badge.svg)](https://github.com/Phuyalshankar/dolphin-language/actions)
+[![Build & Tests](https://github.com/Phuyalshankar/dolphin-language/actions/workflows/ci.yml/badge.svg)](https://github.com/Phuyalshankar/dolphin-language/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![Native C++17](https://img.shields.io/badge/Compile%20Target-Native%20C%2B%2B17-green.svg)](https://en.cppreference.com/w/cpp/17)
 [![Titan Protocol](https://img.shields.io/badge/Protocol-Titan%200x5442-orange.svg)](https://github.com/Phuyalshankar/dolphin-language)
@@ -116,6 +116,7 @@ dolphin flash blink.dolphin esp32 COM3
 * 🇳🇵 **Native 100-Year Nepali Bikram Sambat Date (वि.सं. २००० - २१००)**: Zero-dependency high-precision calendar engine with direct global functions `miti()`, `gate()`, `bar()`, `samaya()`, `mahina()`, `barsa()`, and `aja()` with live NPT Time (UTC+05:45).
 * 🖥️ **Live System & Kernel Performance Metrics**: Direct OS-level memory and CPU diagnostic APIs (`System.memory()`, `System.cpu()`, `System.disk()`) reading real-time kernel metrics via Win32 PSAPI and Linux `/proc`.
 * 🌐 **Native WebSocket & HTTP Stack**: Pure C++ RFC 6455 WebSockets with SHA-1/Base64 handshakes, static file serving, and REST API routing.
+* **Danphe-Native Pro NDK Bridge**: Zero-magic-number register helpers (`Danphe.*`), SISO 6/7-byte ingest, and deterministic offline C++ code generation with a verified C ABI harness (`tests/test_danphe_ndk_harness.cpp`).
 * 🏭 **Industrial PLC & IoT Protocols**: First-class support for **Modbus TCP/RTU**, **CAN Bus**, **HL7 Medical Protocol**, and GPIO `Pin` hardware state listeners.
 * 📦 **Modular Package Ecosystem (`dolphin.json`)**: Built-in package management with official decoupled modules (`@dolphin/web`, `@dolphin/titan`, `@dolphin/patro`, `@dolphin/data`, `@dolphin/ub`, `@dolphin/mcu`).
 

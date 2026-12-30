@@ -62,3 +62,17 @@ dolphin_modules/*
 .dolphin/cache/
 test_fetch.html
 test_import_patro.dolphin
+
+# Node / VS Code extension dependencies and build output
+node_modules/
+editors/vscode-dolphin/out/
+*.vsix
+*.exe
+*.elf
+*.map
+*.db
+*.bin
+build_*.txt
+*_err.txt
+test_results.log
+
