@@ -1219,16 +1219,178 @@ struct DolpWifiConfig {
     std::string ap_pass = "12345678";
     std::string sta_ssid;
     std::string sta_pass;
+    std::vector<std::string> css_files;
 };
 
-static void parse_dolp_wifi_flags(int argc, char* argv[], int start_idx,
+static bool parse_dolp_wifi_flags(int argc, char* argv[], int start_idx,
                                   DolpWifiConfig& cfg) {
+    auto need_val = [&](const std::string& flag, int& i, std::string& out) -> bool {
+        if (i + 1 >= argc) {
+            std::cerr << col_red("error") << ": missing value after " << flag << "\n";
+            return false;
+        }
+        out = argv[++i];
+        return true;
+    };
     for (int i = start_idx; i < argc; ++i) {
         std::string a = argv[i];
-        if (a == "--ap-ssid" && i + 1 < argc) cfg.ap_ssid = argv[++i];
-        else if (a == "--ap-pass" && i + 1 < argc) cfg.ap_pass = argv[++i];
-        else if (a == "--ssid" && i + 1 < argc) cfg.sta_ssid = argv[++i];
-        else if (a == "--pass" && i + 1 < argc) cfg.sta_pass = argv[++i];
+        if (a == "--ap-ssid") {
+            if (!need_val(a, i, cfg.ap_ssid)) return false;
+        } else if (a == "--ap-pass") {
+            if (!need_val(a, i, cfg.ap_pass)) return false;
+            if (!cfg.ap_pass.empty() && cfg.ap_pass.size() < 8) {
+                std::cerr << col_red("error") << ": --ap-pass must be at least 8 characters (or empty for open AP)\n";
+                return false;
+            }
+        } else if (a == "--ssid") {
+            if (!need_val(a, i, cfg.sta_ssid)) return false;
+        } else if (a == "--pass") {
+            if (!need_val(a, i, cfg.sta_pass)) return false;
+        } else if (a == "--css") {
+            std::string css_path;
+            if (!need_val(a, i, css_path)) return false;
+            cfg.css_files.push_back(css_path);
+        }
+    }
+    return true;
+}
+
+static void write_progmem_array(std::ostream& hdr, const std::string& symbol,
+                                const std::vector<uint8_t>& bytes) {
+    hdr << "static const uint32_t " << symbol << "_LEN = " << bytes.size() << "u;\n"
+        << "static const uint8_t " << symbol << "[] PROGMEM = {\n";
+    if (bytes.empty()) {
+        hdr << "    0x00\n};\n\n";
+        return;
+    }
+    static const char* kHex = "0123456789abcdef";
+    std::string line;
+    line.reserve(128);
+    for (size_t i = 0; i < bytes.size(); ++i) {
+        if ((i % 16) == 0) line = "    ";
+        line += "0x";
+        line.push_back(kHex[(bytes[i] >> 4) & 0xFu]);
+        line.push_back(kHex[bytes[i] & 0xFu]);
+        if (i + 1 < bytes.size()) line += ",";
+        if ((i % 16) == 15 || i + 1 == bytes.size()) {
+            hdr << line << "\n";
+            line.clear();
+        }
+    }
+    hdr << "};\n\n";
+}
+
+static std::vector<std::string> find_python_candidates(const std::string& extra_python) {
+    std::vector<std::string> out;
+    auto push_unique = [&](const std::string& p) {
+        if (p.empty()) return;
+#ifdef _WIN32
+        // Skip Microsoft Store App Execution Alias stubs that print an error popup message.
+        std::string low = p;
+        for (char& c : low) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (low.find("windowsapps") != std::string::npos) return;
+#endif
+        if (std::find(out.begin(), out.end(), p) == out.end()) out.push_back(p);
+    };
+    push_unique(dolphin_mcu::find_on_path("python"));
+    push_unique(dolphin_mcu::find_on_path("python3"));
+    push_unique(extra_python);
+    return out;
+}
+
+// Gzip-compress bytes using Python zlib (argv-only, no shell).
+// Returns true and fills `gz_out` on success; false leaves `gz_out` empty.
+static bool try_gzip_bytes(const std::vector<uint8_t>& raw,
+                           std::vector<uint8_t>& gz_out,
+                           const std::string& extra_python) {
+    gz_out.clear();
+    if (raw.empty()) return false;
+    auto candidates = find_python_candidates(extra_python);
+    if (candidates.empty()) return false;
+
+    std::string tmp_dir = make_temp_dir();
+    TempDirGuard guard(tmp_dir);
+    std::string in_path = tmp_dir + "/in.css";
+    std::string out_path = tmp_dir + "/out.css.gz";
+    {
+        std::ofstream f(in_path, std::ios::binary);
+        if (!f) return false;
+        f.write(reinterpret_cast<const char*>(raw.data()),
+                static_cast<std::streamsize>(raw.size()));
+    }
+    std::string script_path = tmp_dir + "/gzip_css.py";
+    {
+        std::ofstream sf(script_path, std::ios::binary);
+        if (!sf) return false;
+        sf << "import gzip, sys\n"
+           << "with open(sys.argv[1], 'rb') as f: d = f.read()\n"
+           << "with open(sys.argv[2], 'wb') as f: f.write(gzip.compress(d, 9))\n";
+    }
+    for (const auto& py : candidates) {
+        std::error_code rm_ec;
+        std::filesystem::remove(out_path, rm_ec);
+        std::vector<std::string> cmd = {py, script_path, in_path, out_path};
+        if (dolphin_mcu::run_process(cmd, false) != 0) continue;
+        std::ifstream in(out_path, std::ios::binary);
+        if (!in) continue;
+        gz_out.assign((std::istreambuf_iterator<char>(in)),
+                      std::istreambuf_iterator<char>());
+        if (!gz_out.empty() && gz_out.size() < raw.size()) return true;
+        gz_out.clear();
+    }
+    return false;
+}
+
+// Warn if a DLS1 .dolp capsule's embedded boot.html.gz links external CSS files
+// while no --css or auto-discovered stylesheet was supplied.
+static void warn_if_dolp_links_css(const std::string& dolp_path,
+                                   const std::string& extra_python) {
+    auto candidates = find_python_candidates(extra_python);
+    if (candidates.empty()) return;
+    std::string tmp_dir = make_temp_dir();
+    TempDirGuard guard(tmp_dir);
+    std::string out_path = tmp_dir + "/css_links.txt";
+    std::string script_path = tmp_dir + "/check_css.py";
+    {
+        std::ofstream sf(script_path, std::ios::binary);
+        if (!sf) return;
+        sf << "import struct, gzip, re, sys\n"
+           << "d = open(sys.argv[1], 'rb').read()\n"
+           << "if len(d) < 16 or d[:4] != b'DLS1': sys.exit(0)\n"
+           << "cnt = struct.unpack_from('<H', d, 8)[0]; off = 16; found = []\n"
+           << "for _ in range(cnt):\n"
+           << "    if off + 5 > len(d): break\n"
+           << "    tag, slen = struct.unpack_from('<BI', d, off); p = off + 5\n"
+           << "    if tag == 6 and p + 8 <= len(d):\n"
+           << "        ulen = struct.unpack_from('<I', d, p)[0]\n"
+           << "        if p + 8 + ulen <= len(d):\n"
+           << "            blen = struct.unpack_from('<I', d, p + 4 + ulen)[0]\n"
+           << "            gz = d[p + 8 + ulen : p + 8 + ulen + blen]\n"
+           << "            try: html = gzip.decompress(gz).decode('utf-8', 'replace')\n"
+           << "            except Exception: html = ''\n"
+           << "            for m in re.findall(r'<link[^>]+href=[\"\\']([^\"\\']+\\.css[^\"\\']*)[\"\\']', html, re.I):\n"
+           << "                if m not in found: found.append(m)\n"
+           << "    off += 5 + slen\n"
+           << "open(sys.argv[2], 'w', encoding='utf-8').write('\\n'.join(found))\n";
+    }
+    for (const auto& py : candidates) {
+        std::vector<std::string> cmd = {py, script_path, dolp_path, out_path};
+        if (dolphin_mcu::run_process(cmd, false) != 0) continue;
+        std::ifstream in(out_path);
+        std::string line;
+        std::string joined;
+        while (std::getline(in, line)) {
+            if (!line.empty()) {
+                if (!joined.empty()) joined += ", ";
+                joined += line;
+            }
+        }
+        if (!joined.empty()) {
+            std::cerr << col_bold("warning")
+                      << ": .dolp boot.html links external stylesheet(s): " << joined
+                      << "\n         No --css file was supplied; pass --css <path> so styles are not missing!\n";
+        }
+        return;
     }
 }
 
@@ -1271,7 +1433,63 @@ static bool prepare_dolp_sketch(const std::string& dolp_path,
         return false;
     }
 
-    // 1. Write PROGMEM bundle header.
+    // 1. Write PROGMEM bundle header (plus optional gzipped --css bundle).
+    dolphin_mcu::ToolchainLocation css_tc = dolphin_mcu::discover_toolchain(board);
+    std::vector<uint8_t> css_raw;
+    for (const auto& css_path : wifi.css_files) {
+        std::error_code cec;
+        if (!std::filesystem::is_regular_file(css_path, cec)) {
+            std::cerr << col_red("error") << ": CSS file not found or not a regular file: " << css_path << "\n";
+            return false;
+        }
+        std::ifstream cf(css_path, std::ios::binary);
+        if (!cf) {
+            std::cerr << col_red("error") << ": cannot open CSS file: " << css_path << "\n";
+            return false;
+        }
+        std::vector<uint8_t> part((std::istreambuf_iterator<char>(cf)),
+                                  std::istreambuf_iterator<char>());
+        if (!css_raw.empty()) css_raw.push_back('\n');
+        css_raw.insert(css_raw.end(), part.begin(), part.end());
+    }
+    // Zero-missing-CSS safety: if the user didn't pass --css, auto-include a
+    // sibling dolphincss.css / dolphin-css.css when present next to the .dolp.
+    if (css_raw.empty()) {
+        std::filesystem::path dolp_dir = std::filesystem::path(dolp_path).parent_path();
+        std::vector<std::filesystem::path> auto_css = {
+            dolp_dir / "dolphincss.css",
+            dolp_dir / "dolphin-css.css",
+            dolp_dir.parent_path() / "ui" / "dolphincss.css",
+        };
+        for (const auto& cand : auto_css) {
+            std::error_code aec;
+            if (!std::filesystem::is_regular_file(cand, aec)) continue;
+            std::ifstream cf(cand, std::ios::binary);
+            if (!cf) continue;
+            css_raw.assign((std::istreambuf_iterator<char>(cf)),
+                           std::istreambuf_iterator<char>());
+            std::cout << col_cyan("  auto-css ") << cand.string()
+                      << " (" << css_raw.size() << " bytes)\n";
+            break;
+        }
+    }
+    if (css_raw.empty()) {
+        warn_if_dolp_links_css(dolp_path, css_tc.python_bin);
+    }
+    std::vector<uint8_t> css_final = css_raw;
+    bool css_gzipped = false;
+    if (!css_raw.empty()) {
+        std::vector<uint8_t> gz;
+        if (try_gzip_bytes(css_raw, gz, css_tc.python_bin)) {
+            css_final = std::move(gz);
+            css_gzipped = true;
+            std::cout << col_cyan("  css-gz ") << css_raw.size() << " B -> "
+                      << css_final.size() << " B gzipped\n";
+        } else {
+            std::cout << col_cyan("  css    ") << css_raw.size() << " B (raw)\n";
+        }
+    }
+
     std::string hdr_path = sketch_dir + "/dolp_bundle.h";
     std::ofstream hdr(hdr_path);
     if (!hdr) {
@@ -1280,24 +1498,11 @@ static bool prepare_dolp_sketch(const std::string& dolp_path,
     }
     hdr << "#pragma once\n"
         << "#include <stdint.h>\n"
-        << "#ifdef ESP8266\n#include <pgmspace.h>\n#else\n#ifndef PROGMEM\n#define PROGMEM\n#endif\n#endif\n\n"
-        << "static const uint32_t MCU_DOLP_BUNDLE_LEN = " << bytes.size() << "u;\n"
-        << "static const uint8_t MCU_DOLP_BUNDLE[] PROGMEM = {\n";
-    static const char* kHex = "0123456789abcdef";
-    std::string line;
-    line.reserve(128);
-    for (size_t i = 0; i < bytes.size(); ++i) {
-        if ((i % 16) == 0) line = "    ";
-        line += "0x";
-        line.push_back(kHex[(bytes[i] >> 4) & 0xFu]);
-        line.push_back(kHex[bytes[i] & 0xFu]);
-        if (i + 1 < bytes.size()) line += ",";
-        if ((i % 16) == 15 || i + 1 == bytes.size()) {
-            hdr << line << "\n";
-            line.clear();
-        }
-    }
-    hdr << "};\n";
+        << "#ifdef ESP8266\n#include <pgmspace.h>\n#else\n#ifndef PROGMEM\n#define PROGMEM\n#endif\n#endif\n\n";
+    write_progmem_array(hdr, "MCU_DOLP_BUNDLE", bytes);
+    hdr << "static const bool MCU_EXTRA_CSS_HAS = " << (css_raw.empty() ? "false" : "true") << ";\n"
+        << "static const bool MCU_EXTRA_CSS_GZIP = " << (css_gzipped ? "true" : "false") << ";\n";
+    write_progmem_array(hdr, "MCU_EXTRA_CSS", css_raw.empty() ? std::vector<uint8_t>{} : css_final);
     hdr.close();
 
     // 2. Copy dolphin_hardware_runtime.hpp so Titan-Bus SISO works alongside HTTP.
@@ -1325,6 +1530,7 @@ static bool prepare_dolp_sketch(const std::string& dolp_path,
         return false;
     }
     sk << R"INO(// Auto-generated by Dolphin CLI for direct .dolp flashing (no arduino-cli)
+// Includes full in-PROGMEM DLS1 Backend VM + HTTP Routes + SSE + TCP :9091 Titan-Bus
 #include <Arduino.h>
 #include "dolphin_hardware_runtime.hpp"
 #include "dolp_bundle.h"
@@ -1336,9 +1542,67 @@ static const char* STA_PASS = ")INO" << escape_c_string(wifi.sta_pass) << R"INO(
 static const char* BUNDLE_NAME = ")INO" << escape_c_string(name) << R"INO(";
 
 static WebServerClass httpServer(80);
+static WiFiServer titanTcpServer(9091);
+static WiFiClient titanTcpClient;
+static WiFiClient sseClient;
+static uint8_t g_tcpSisoBuf[6];
+static uint8_t g_tcpSisoLen = 0;
+
+// ── DLS1 Bundle State ────────────────────────────────────────────────────────
+static constexpr uint8_t MAX_DLS_REGS     = 32;
+static constexpr uint8_t MAX_DLS_RULES    = 16;
+static constexpr uint8_t MAX_DLS_ROUTES   = 24;
+static constexpr uint8_t MAX_DLS_CSV_COLS = 12;
+static constexpr uint8_t MAX_DLS_TIMERS   = 8;
+
+struct DlsReg {
+    uint16_t reg;
+    uint8_t slot;
+    uint8_t type;   // 1=INT32, 2=FLOAT32, 3=STRING
+    uint8_t flags;  // bit1=BROADCAST
+    char name[24];
+    float numVal;
+    char strVal[32];
+};
+
+struct DlsRule {
+    uint16_t id;
+    uint8_t trigger; // 1=BOOT, 2=REG_CHANGE, 3=TIMER, 4=ROUTE, 5=IO_RX
+    uint16_t argA;
+    uint32_t argB;
+    uint32_t bodyOff;
+    uint16_t bodyLen;
+};
+
+struct DlsRoute {
+    uint16_t id;
+    uint8_t method; // 1=GET, 2=POST, 3=PUT
+    uint8_t action; // 1=READ, 2=WRITE, 3=TRIGGER, 4=SNAPSHOT, 5=CSV, 6=UI, 7=HEALTH
+    uint16_t reg;
+    uint8_t slot;
+    uint16_t ruleId;
+    char path[40];
+};
+
+struct DlsCsvCol {
+    uint16_t reg;
+    uint8_t slot;
+    char label[24];
+};
+
+struct DlsTimer {
+    bool active;
+    uint16_t id;
+    uint32_t delayMs;
+    bool repeat;
+    uint32_t nextMs;
+};
 
 static bool g_bundleOk = false;
 static uint32_t g_sectionCount = 0;
+static char g_metaName[32] = "";
+static char g_metaVer[16] = "";
+static uint16_t g_metaPort = 80;
 static uint32_t g_uiOff = 0, g_uiLen = 0;
 static uint32_t g_bootOff = 0, g_bootLen = 0;
 static uint32_t g_dbOff = 0, g_dbLen = 0;
@@ -1346,104 +1610,393 @@ static char g_dbEngine[24] = "";
 static char g_dbTarget[48] = "";
 static char g_dbRoute[48] = "";
 
-static uint32_t bundleU32(uint32_t off) {
-    uint8_t b[4];
-    memcpy_P(b, MCU_DOLP_BUNDLE + off, 4);
+static DlsReg    g_regs[MAX_DLS_REGS];       static uint8_t g_regCount = 0;
+static DlsRule   g_rules[MAX_DLS_RULES];     static uint8_t g_ruleCount = 0;
+static DlsRoute  g_routes[MAX_DLS_ROUTES];   static uint8_t g_routeCount = 0;
+static DlsCsvCol g_csvCols[MAX_DLS_CSV_COLS];static uint8_t g_csvColCount = 0;
+static DlsTimer  g_timers[MAX_DLS_TIMERS];
+static uint8_t   g_ruleDepth = 0;
+
+// ── PROGMEM Binary Readers (little-endian, matches dls1.js) ──────────────────
+static inline uint8_t bU8(uint32_t off) { return pgm_read_byte(MCU_DOLP_BUNDLE + off); }
+static uint16_t bU16(uint32_t off) {
+    uint8_t b[2]; memcpy_P(b, MCU_DOLP_BUNDLE + off, 2);
+    return (uint16_t)b[0] | ((uint16_t)b[1] << 8);
+}
+static uint32_t bU32(uint32_t off) {
+    uint8_t b[4]; memcpy_P(b, MCU_DOLP_BUNDLE + off, 4);
     return (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
 }
-
-static uint32_t bundleReadStr16(uint32_t off, char* out, size_t cap) {
-    uint8_t lb[2];
-    memcpy_P(lb, MCU_DOLP_BUNDLE + off, 2);
-    uint16_t len = (uint16_t)lb[0] | ((uint16_t)lb[1] << 8);
+static int32_t bI32(uint32_t off) { return (int32_t)bU32(off); }
+static float bF32(uint32_t off) {
+    uint32_t u = bU32(off); float f = 0.0f; memcpy(&f, &u, 4); return f;
+}
+static uint32_t bStr16(uint32_t off, char* out, size_t cap) {
+    uint16_t len = bU16(off);
     size_t n = (len < (cap - 1)) ? len : (cap - 1);
-    memcpy_P(out, MCU_DOLP_BUNDLE + off + 2, n);
+    if (n > 0) memcpy_P(out, MCU_DOLP_BUNDLE + off + 2, n);
     out[n] = '\0';
     return off + 2 + (uint32_t)len;
 }
 
 static bool bundleFindSection(uint8_t wanted, uint32_t &payloadOff, uint32_t &payloadLen) {
     if (MCU_DOLP_BUNDLE_LEN < 16) return false;
-    uint8_t hdr[16];
-    memcpy_P(hdr, MCU_DOLP_BUNDLE, 16);
-    if (hdr[0] != 'D' || hdr[1] != 'L' || hdr[2] != 'S' || hdr[3] != '1') return false;
-    uint16_t count = (uint16_t)hdr[8] | ((uint16_t)hdr[9] << 8);
+    if (bU8(0) != 'D' || bU8(1) != 'L' || bU8(2) != 'S' || bU8(3) != '1') return false;
+    uint16_t count = bU16(8);
     uint32_t off = 16;
     for (uint16_t i = 0; i < count; i++) {
         if (off + 5 > MCU_DOLP_BUNDLE_LEN) return false;
-        uint8_t sh[5];
-        memcpy_P(sh, MCU_DOLP_BUNDLE + off, 5);
-        uint32_t len = (uint32_t)sh[1] | ((uint32_t)sh[2] << 8) | ((uint32_t)sh[3] << 16) | ((uint32_t)sh[4] << 24);
+        uint8_t tag = bU8(off);
+        uint32_t len = bU32(off + 1);
         if (off + 5 + len > MCU_DOLP_BUNDLE_LEN) return false;
-        if (sh[0] == wanted) {
-            payloadOff = off + 5;
-            payloadLen = len;
-            return true;
-        }
+        if (tag == wanted) { payloadOff = off + 5; payloadLen = len; return true; }
         off += 5 + len;
     }
     return false;
 }
 
+// ── Register Store + Live SSE & Titan-Bus Broadcast ──────────────────────────
+static int findRegIdx(uint16_t reg, uint8_t slot) {
+    for (uint8_t i = 0; i < g_regCount; i++) {
+        if (g_regs[i].reg == reg && g_regs[i].slot == slot) return (int)i;
+    }
+    return -1;
+}
+
+static int ensureReg(uint16_t reg, uint8_t slot) {
+    int idx = findRegIdx(reg, slot);
+    if (idx >= 0) return idx;
+    if (g_regCount >= MAX_DLS_REGS) return -1;
+    idx = (int)g_regCount++;
+    g_regs[idx].reg = reg;
+    g_regs[idx].slot = slot;
+    g_regs[idx].type = 2;
+    g_regs[idx].flags = 0x02;
+    g_regs[idx].name[0] = '\0';
+    g_regs[idx].numVal = 0.0f;
+    g_regs[idx].strVal[0] = '\0';
+    return idx;
+}
+
+static String formatRegValue(const DlsReg& r) {
+    if (r.type == 3) return String(r.strVal);
+    if (r.type == 1) return String((long)lroundf(r.numVal));
+    float v = r.numVal;
+    if (fabsf(v - roundf(v)) < 0.001f) return String((long)lroundf(v));
+    return String(v, 2);
+}
+
+static void broadcastReg(const DlsReg& r) {
+    String val = formatRegValue(r);
+    if (sseClient && sseClient.connected()) {
+        String msg = "data: {\"type\":\"patch\",\"reg\":" + String(r.reg) +
+                     ",\"name\":\"" + String(r.name) + "\",\"value\":\"" + val + "\"}\n\n";
+        sseClient.print(msg);
+    }
+    if (titanTcpClient && titanTcpClient.connected() && r.type != 3) {
+        int16_t iv = (int16_t)lroundf(r.numVal);
+        uint8_t pkt[6] = {
+            'S', 'I',
+            (uint8_t)((r.reg >> 8) & 0xFFu), (uint8_t)(r.reg & 0xFFu),
+            (uint8_t)(((uint16_t)iv >> 8) & 0xFFu), (uint8_t)((uint16_t)iv & 0xFFu)
+        };
+        titanTcpClient.write(pkt, 6);
+    }
+}
+
+static void runRule(const DlsRule& rule);
+
+static void setRegNum(uint16_t reg, uint8_t slot, float val, bool fireRules) {
+    int idx = ensureReg(reg, slot);
+    if (idx < 0) return;
+    g_regs[idx].numVal = val;
+    Titan.setLocalReg(reg, (int16_t)lroundf(val));
+    if (g_regs[idx].flags & 0x02) broadcastReg(g_regs[idx]);
+    if (fireRules && g_ruleDepth < 6) {
+        g_ruleDepth++;
+        for (uint8_t i = 0; i < g_ruleCount; i++) {
+            if (g_rules[i].trigger == 0x02 && g_rules[i].argA == reg &&
+                (uint8_t)(g_rules[i].argB & 0xFFu) == slot) {
+                runRule(g_rules[i]);
+            }
+        }
+        g_ruleDepth--;
+    }
+}
+
+static void setRegStr(uint16_t reg, uint8_t slot, const char* s) {
+    int idx = ensureReg(reg, slot);
+    if (idx < 0) return;
+    g_regs[idx].type = 3;
+    strncpy(g_regs[idx].strVal, s ? s : "", sizeof(g_regs[idx].strVal) - 1);
+    g_regs[idx].strVal[sizeof(g_regs[idx].strVal) - 1] = '\0';
+    if (g_regs[idx].flags & 0x02) broadcastReg(g_regs[idx]);
+}
+
+static float getRegNum(uint16_t reg, uint8_t slot) {
+    int idx = findRegIdx(reg, slot);
+    return (idx >= 0) ? g_regs[idx].numVal : 0.0f;
+}
+
+static void startTimer(uint16_t id, uint32_t delayMs, bool repeat) {
+    for (uint8_t i = 0; i < MAX_DLS_TIMERS; i++) {
+        if (g_timers[i].active && g_timers[i].id == id) {
+            g_timers[i].delayMs = delayMs;
+            g_timers[i].repeat = repeat;
+            g_timers[i].nextMs = millis() + delayMs;
+            return;
+        }
+    }
+    for (uint8_t i = 0; i < MAX_DLS_TIMERS; i++) {
+        if (!g_timers[i].active) {
+            g_timers[i] = {true, id, delayMs, repeat, millis() + delayMs};
+            return;
+        }
+    }
+}
+
+static void cancelTimer(uint16_t id) {
+    for (uint8_t i = 0; i < MAX_DLS_TIMERS; i++) {
+        if (g_timers[i].active && g_timers[i].id == id) g_timers[i].active = false;
+    }
+}
+
+static uint32_t skipOp(uint32_t cur, uint32_t end) {
+    if (cur >= end) return end;
+    uint8_t op = bU8(cur++);
+    switch (op) {
+        case 0x00: return cur;
+        case 0x01: case 0x02: case 0x05: return cur + 7;
+        case 0x03: { uint16_t sl = bU16(cur + 3); return cur + 5 + sl; }
+        case 0x04: return cur + 6;
+        case 0x06: return cur + 10;
+        case 0x07: case 0x08: return cur + 9;
+        case 0x10: case 0x11: case 0x12: case 0x13: return cur + 8;
+        case 0x20: return cur + 7;
+        case 0x21: return cur + 2;
+        case 0x30: case 0x40: return cur + 3;
+        case 0x31: return cur + 5;
+        case 0x32: { uint16_t sl = bU16(cur + 2); return cur + 4 + sl; }
+        default: return end;
+    }
+}
+
+static void runRule(const DlsRule& rule) {
+    if (rule.bodyLen < 2) return;
+    uint32_t cur = rule.bodyOff;
+    uint32_t end = rule.bodyOff + rule.bodyLen;
+    uint16_t opCount = bU16(cur); cur += 2;
+    for (uint16_t i = 0; i < opCount && cur < end; i++) {
+        uint8_t op = bU8(cur++);
+        switch (op) {
+            case 0x00: return; // HALT
+            case 0x01: { // SET_INT
+                uint16_t r = bU16(cur); uint8_t sl = bU8(cur + 2); int32_t v = bI32(cur + 3); cur += 7;
+                setRegNum(r, sl, (float)v, false);
+                break;
+            }
+            case 0x02: { // SET_FLOAT
+                uint16_t r = bU16(cur); uint8_t sl = bU8(cur + 2); float v = bF32(cur + 3); cur += 7;
+                setRegNum(r, sl, v, false);
+                break;
+            }
+            case 0x03: { // SET_STR
+                uint16_t r = bU16(cur); uint8_t sl = bU8(cur + 2); char tmp[32];
+                cur = bStr16(cur + 3, tmp, sizeof(tmp));
+                setRegStr(r, sl, tmp);
+                break;
+            }
+            case 0x04: { // COPY_REG
+                uint16_t dr = bU16(cur); uint8_t dsl = bU8(cur + 2);
+                uint16_t sr = bU16(cur + 3); uint8_t ssl = bU8(cur + 5); cur += 6;
+                setRegNum(dr, dsl, getRegNum(sr, ssl), false);
+                break;
+            }
+            case 0x05: { // ADD_CONST
+                uint16_t r = bU16(cur); uint8_t sl = bU8(cur + 2); float d = bF32(cur + 3); cur += 7;
+                setRegNum(r, sl, getRegNum(r, sl) + d, false);
+                break;
+            }
+            case 0x06: { // MUL_REG
+                uint16_t dr = bU16(cur); uint8_t dsl = bU8(cur + 2);
+                uint16_t sr = bU16(cur + 3); uint8_t ssl = bU8(cur + 5);
+                float f = bF32(cur + 6); cur += 10;
+                setRegNum(dr, dsl, getRegNum(sr, ssl) * f, false);
+                break;
+            }
+            case 0x07: { // ADD_REGS
+                uint16_t dr = bU16(cur); uint8_t dsl = bU8(cur + 2);
+                uint16_t ar = bU16(cur + 3); uint8_t asl = bU8(cur + 5);
+                uint16_t br = bU16(cur + 6); uint8_t bsl = bU8(cur + 8); cur += 9;
+                setRegNum(dr, dsl, getRegNum(ar, asl) + getRegNum(br, bsl), false);
+                break;
+            }
+            case 0x08: { // SUB_REGS
+                uint16_t dr = bU16(cur); uint8_t dsl = bU8(cur + 2);
+                uint16_t ar = bU16(cur + 3); uint8_t asl = bU8(cur + 5);
+                uint16_t br = bU16(cur + 6); uint8_t bsl = bU8(cur + 8); cur += 9;
+                setRegNum(dr, dsl, getRegNum(ar, asl) - getRegNum(br, bsl), false);
+                break;
+            }
+            case 0x10: case 0x11: case 0x12: case 0x13: { // CMP_*_SKIP
+                uint16_t r = bU16(cur); uint8_t sl = bU8(cur + 2);
+                float val = bF32(cur + 3); uint8_t skip = bU8(cur + 7); cur += 8;
+                float rv = getRegNum(r, sl);
+                bool cond = false;
+                if (op == 0x10) cond = (rv > val);
+                else if (op == 0x11) cond = (rv < val);
+                else if (op == 0x12) cond = (fabsf(rv - val) < 0.0001f);
+                else cond = (fabsf(rv - val) >= 0.0001f);
+                if (!cond) {
+                    for (uint8_t s = 0; s < skip && i + 1 < opCount; s++) {
+                        cur = skipOp(cur, end);
+                        i++;
+                    }
+                }
+                break;
+            }
+            case 0x20: { // START_TIMER
+                uint16_t tid = bU16(cur); uint32_t dms = bU32(cur + 2); bool rep = bU8(cur + 6) != 0; cur += 7;
+                startTimer(tid, dms, rep);
+                break;
+            }
+            case 0x21: { uint16_t tid = bU16(cur); cur += 2; cancelTimer(tid); break; }
+            case 0x30: { // BROADCAST_REG
+                uint16_t r = bU16(cur); uint8_t sl = bU8(cur + 2); cur += 3;
+                int idx = findRegIdx(r, sl);
+                if (idx >= 0) broadcastReg(g_regs[idx]);
+                break;
+            }
+            case 0x31: cur += 5; break; // IO_SEND_REG (future transport hook)
+            case 0x32: { uint16_t sl = bU16(cur + 2); cur += 4 + sl; break; }
+            case 0x40: cur += 3; break; // LOG_SAMPLE
+            default: return;
+        }
+    }
+}
+
 static void bundleParse() {
     if (MCU_DOLP_BUNDLE_LEN < 16) return;
-    uint8_t hdr[16];
-    memcpy_P(hdr, MCU_DOLP_BUNDLE, 16);
-    g_bundleOk = (hdr[0] == 'D' && hdr[1] == 'L' && hdr[2] == 'S' && hdr[3] == '1');
+    g_bundleOk = (bU8(0) == 'D' && bU8(1) == 'L' && bU8(2) == 'S' && bU8(3) == '1');
     if (!g_bundleOk) return;
-    g_sectionCount = (uint16_t)hdr[8] | ((uint16_t)hdr[9] << 8);
+    g_sectionCount = bU16(8);
     uint32_t off = 0, len = 0;
+
+    if (bundleFindSection(0x07, off, len)) {
+        uint32_t cur = off;
+        cur = bStr16(cur, g_metaName, sizeof(g_metaName));
+        cur = bStr16(cur, g_metaVer, sizeof(g_metaVer));
+        if (cur + 2 <= off + len) g_metaPort = bU16(cur);
+    }
+    if (bundleFindSection(0x01, off, len) && len >= 2) {
+        uint16_t cnt = bU16(off); uint32_t cur = off + 2;
+        for (uint16_t i = 0; i < cnt && cur + 7 <= off + len; i++) {
+            uint16_t reg = bU16(cur); uint8_t slot = bU8(cur + 2);
+            uint8_t type = bU8(cur + 3); uint8_t flags = bU8(cur + 4);
+            char name[24]; cur = bStr16(cur + 5, name, sizeof(name));
+            int idx = ensureReg(reg, slot);
+            if (idx >= 0) {
+                g_regs[idx].type = type;
+                g_regs[idx].flags = flags;
+                strncpy(g_regs[idx].name, name, sizeof(g_regs[idx].name) - 1);
+            }
+            if (type == 1 && cur + 4 <= off + len) {
+                int32_t iv = bI32(cur); cur += 4;
+                if (idx >= 0) g_regs[idx].numVal = (float)iv;
+            } else if (type == 2 && cur + 4 <= off + len) {
+                float fv = bF32(cur); cur += 4;
+                if (idx >= 0) g_regs[idx].numVal = fv;
+            } else if (type == 3 && cur + 2 <= off + len) {
+                char sv[32]; cur = bStr16(cur, sv, sizeof(sv));
+                if (idx >= 0) strncpy(g_regs[idx].strVal, sv, sizeof(g_regs[idx].strVal) - 1);
+            }
+        }
+    }
+    if (bundleFindSection(0x02, off, len) && len >= 2) {
+        uint16_t cnt = bU16(off); uint32_t cur = off + 2;
+        for (uint16_t i = 0; i < cnt && i < MAX_DLS_RULES && cur + 11 <= off + len; i++) {
+            DlsRule& rl = g_rules[g_ruleCount++];
+            rl.id = bU16(cur);
+            rl.trigger = bU8(cur + 2);
+            rl.argA = bU16(cur + 3);
+            rl.argB = bU32(cur + 5);
+            rl.bodyLen = bU16(cur + 9);
+            rl.bodyOff = cur + 11;
+            cur = rl.bodyOff + rl.bodyLen;
+        }
+    }
+    if (bundleFindSection(0x03, off, len) && len >= 2) {
+        uint16_t cnt = bU16(off); uint32_t cur = off + 2;
+        for (uint16_t i = 0; i < cnt && i < MAX_DLS_ROUTES && cur + 11 <= off + len; i++) {
+            DlsRoute& rt = g_routes[g_routeCount++];
+            rt.id = bU16(cur);
+            rt.method = bU8(cur + 2);
+            rt.action = bU8(cur + 3);
+            rt.reg = bU16(cur + 4);
+            rt.slot = bU8(cur + 6);
+            rt.ruleId = bU16(cur + 7);
+            cur = bStr16(cur + 9, rt.path, sizeof(rt.path));
+        }
+    }
+    if (bundleFindSection(0x05, off, len) && len >= 8) {
+        uint32_t cur = off + 6; // skip historianIntervalMs + maxSamples
+        char jfile[32]; cur = bStr16(cur, jfile, sizeof(jfile));
+        if (cur + 2 <= off + len) {
+            uint16_t cnt = bU16(cur); cur += 2;
+            for (uint16_t i = 0; i < cnt && i < MAX_DLS_CSV_COLS && cur + 5 <= off + len; i++) {
+                DlsCsvCol& c = g_csvCols[g_csvColCount++];
+                c.reg = bU16(cur); c.slot = bU8(cur + 2);
+                cur = bStr16(cur + 3, c.label, sizeof(c.label));
+            }
+        }
+    }
     if (bundleFindSection(0x06, off, len) && len >= 8) {
-        g_uiLen = bundleU32(off);
-        g_uiOff = off + 4;
+        g_uiLen = bU32(off); g_uiOff = off + 4;
         if (g_uiOff + g_uiLen + 4 <= off + len) {
-            g_bootLen = bundleU32(g_uiOff + g_uiLen);
+            g_bootLen = bU32(g_uiOff + g_uiLen);
             g_bootOff = g_uiOff + g_uiLen + 4;
             if (g_bootOff + g_bootLen > off + len) g_bootLen = 0;
         }
     }
     if (bundleFindSection(0x0F, off, len)) {
         uint32_t cur = off;
-        cur = bundleReadStr16(cur, g_dbEngine, sizeof(g_dbEngine));
-        cur = bundleReadStr16(cur, g_dbTarget, sizeof(g_dbTarget));
-        cur = bundleReadStr16(cur, g_dbRoute, sizeof(g_dbRoute));
+        cur = bStr16(cur, g_dbEngine, sizeof(g_dbEngine));
+        cur = bStr16(cur, g_dbTarget, sizeof(g_dbTarget));
+        cur = bStr16(cur, g_dbRoute, sizeof(g_dbRoute));
         if (cur + 5 <= off + len) {
-            cur += 1;
-            g_dbLen = bundleU32(cur);
-            cur += 4;
-            g_dbOff = cur;
+            cur += 1; g_dbLen = bU32(cur); cur += 4; g_dbOff = cur;
             if (g_dbOff + g_dbLen > off + len) g_dbLen = 0;
         }
     }
 }
 
-static void streamBundleSlice(uint32_t off, uint32_t len, const char* contentType, bool isGzip) {
+static void streamProgmemBuf(const uint8_t* ptr, uint32_t len, const char* contentType, bool isGzip, bool cacheLong) {
+    Serial.print("[http] "); Serial.print(httpServer.uri());
+    Serial.print(" -> "); Serial.print(len);
+    Serial.println(isGzip ? "B gz" : "B");
     httpServer.sendHeader("Access-Control-Allow-Origin", "*");
+    if (cacheLong) httpServer.sendHeader("Cache-Control", "public, max-age=86400");
     if (isGzip) httpServer.sendHeader("Content-Encoding", "gzip");
-    httpServer.setContentLength(len);
-    httpServer.send(200, contentType, "");
-    WiFiClient client = httpServer.client();
-    uint8_t chunk[1024];
-    uint32_t done = 0;
-    while (done < len && client.connected()) {
-        uint32_t n = (len - done > sizeof(chunk)) ? sizeof(chunk) : (len - done);
-        memcpy_P(chunk, MCU_DOLP_BUNDLE + off + done, n);
-        size_t written = client.write(chunk, n);
-        if (written == 0) break;
-        done += written;
-        yield();
-    }
+    httpServer.send_P(200, contentType, reinterpret_cast<PGM_P>(ptr), len);
+}
+
+static void streamBundleSlice(uint32_t off, uint32_t len, const char* contentType, bool isGzip) {
+    streamProgmemBuf(MCU_DOLP_BUNDLE + off, len, contentType, isGzip, false);
 }
 
 static void handleStatus() {
     String s = "{\"status\":\"ok\",\"bundle\":\"";
-    s += BUNDLE_NAME;
-    s += "\",\"dls1\":";
-    s += g_bundleOk ? "true" : "false";
+    s += (g_metaName[0] ? g_metaName : BUNDLE_NAME);
+    s += "\",\"dls1\":"; s += g_bundleOk ? "true" : "false";
     s += ",\"bundleBytes\":" + String(MCU_DOLP_BUNDLE_LEN);
     s += ",\"sections\":" + String(g_sectionCount);
+    s += ",\"regs\":" + String(g_regCount);
+    s += ",\"rules\":" + String(g_ruleCount);
+    s += ",\"routes\":" + String(g_routeCount);
     s += ",\"uiDolpBytes\":" + String(g_uiLen);
     s += ",\"bootHtmlGzBytes\":" + String(g_bootLen);
+    s += ",\"cssBytes\":" + String(MCU_EXTRA_CSS_HAS ? MCU_EXTRA_CSS_LEN : 0);
+    s += ",\"cssGzipped\":"; s += (MCU_EXTRA_CSS_HAS && MCU_EXTRA_CSS_GZIP) ? "true" : "false";
     s += ",\"dbBytes\":" + String(g_dbLen);
     s += ",\"freeHeap\":" + String(ESP.getFreeHeap());
     s += ",\"apIp\":\"" + WiFi.softAPIP().toString() + "\"";
@@ -1452,19 +2005,134 @@ static void handleStatus() {
     httpServer.send(200, "application/json", s);
 }
 
+static void handleCss() {
+    if (MCU_EXTRA_CSS_HAS && MCU_EXTRA_CSS_LEN > 0) {
+        streamProgmemBuf(MCU_EXTRA_CSS, MCU_EXTRA_CSS_LEN, "text/css; charset=utf-8", MCU_EXTRA_CSS_GZIP, true);
+    } else {
+        httpServer.sendHeader("Access-Control-Allow-Origin", "*");
+        httpServer.send(200, "text/css; charset=utf-8", "");
+    }
+}
+
+static void handleRoot() {
+    if (g_bootLen > 0) {
+        streamBundleSlice(g_bootOff, g_bootLen, "text/html; charset=utf-8", true);
+        return;
+    }
+    streamBundleSlice(0, MCU_DOLP_BUNDLE_LEN, "application/octet-stream", false);
+}
+
+static void handleSse() {
+    if (sseClient && sseClient.connected()) sseClient.stop();
+    WiFiClient client = httpServer.client();
+    client.setNoDelay(true);
+    client.print("HTTP/1.1 200 OK\r\n"
+                 "Content-Type: text/event-stream\r\n"
+                 "Cache-Control: no-cache\r\n"
+                 "Access-Control-Allow-Origin: *\r\n"
+                 "Connection: keep-alive\r\n\r\n"
+                 "data: {\"type\":\"connected\"}\n\n");
+    sseClient = client;
+    for (uint8_t i = 0; i < g_regCount; i++) broadcastReg(g_regs[i]);
+}
+
 static void handleSiso() {
     httpServer.sendHeader("Access-Control-Allow-Origin", "*");
     if (!httpServer.hasArg("reg")) {
         httpServer.send(400, "application/json", "{\"error\":\"missing reg\"}");
         return;
     }
-    int reg = httpServer.arg("reg").toInt();
+    uint16_t reg = (uint16_t)httpServer.arg("reg").toInt();
     if (httpServer.hasArg("val")) {
-        int val = httpServer.arg("val").toInt();
-        Titan.dispatchSiso((uint16_t)reg, (int16_t)val);
+        float val = httpServer.arg("val").toFloat();
+        setRegNum(reg, 0, val, true);
+        Titan.dispatchSiso(reg, (int16_t)lroundf(val));
     }
-    String s = "{\"reg\":" + String(reg) + ",\"val\":" + String((int)Titan.getLocalReg((uint16_t)reg)) + "}";
+    int idx = findRegIdx(reg, 0);
+    String v = (idx >= 0) ? formatRegValue(g_regs[idx]) : String((int)Titan.getLocalReg(reg));
+    String s = "{\"reg\":" + String(reg) + ",\"val\":" + v + "}";
     httpServer.send(200, "application/json", s);
+}
+
+static float extractWriteValue() {
+    if (httpServer.hasArg("value")) return httpServer.arg("value").toFloat();
+    if (httpServer.hasArg("val")) return httpServer.arg("val").toFloat();
+    if (httpServer.hasArg("plain")) {
+        String body = httpServer.arg("plain");
+        body.trim();
+        int idx = body.indexOf(':');
+        if (idx >= 0) return body.substring(idx + 1).toFloat();
+        return body.toFloat();
+    }
+    return 0.0f;
+}
+
+static bool dispatchDlsRoute(const String& path) {
+    uint8_t m = (httpServer.method() == HTTP_POST) ? 2 : (httpServer.method() == HTTP_PUT ? 3 : 1);
+    for (uint8_t i = 0; i < g_routeCount; i++) {
+        const DlsRoute& rt = g_routes[i];
+        if (path != String(rt.path)) continue;
+        if (rt.method != m && !(rt.action == 1 || rt.action == 4 || rt.action == 5 || rt.action == 7)) continue;
+        httpServer.sendHeader("Access-Control-Allow-Origin", "*");
+        if (rt.action == 7) { handleStatus(); return true; }
+        if (rt.action == 1) { // READ_REG
+            int idx = findRegIdx(rt.reg, rt.slot);
+            String v = (idx >= 0) ? formatRegValue(g_regs[idx]) : "0";
+            String nm = (idx >= 0) ? String(g_regs[idx].name) : "";
+            String s = "{\"reg\":" + String(rt.reg) + ",\"name\":\"" + nm + "\",\"value\":" + v + "}";
+            httpServer.send(200, "application/json", s);
+            return true;
+        }
+        if (rt.action == 2) { // WRITE_REG
+            float v = extractWriteValue();
+            setRegNum(rt.reg, rt.slot, v, true);
+            int idx = findRegIdx(rt.reg, rt.slot);
+            String vs = (idx >= 0) ? formatRegValue(g_regs[idx]) : String(v, 2);
+            String s = "{\"ok\":true,\"reg\":" + String(rt.reg) + ",\"value\":" + vs + "}";
+            httpServer.send(200, "application/json", s);
+            return true;
+        }
+        if (rt.action == 3) { // TRIGGER_RULE
+            for (uint8_t ri = 0; ri < g_ruleCount; ri++) {
+                if (g_rules[ri].id == rt.ruleId) runRule(g_rules[ri]);
+            }
+            httpServer.send(200, "application/json", "{\"ok\":true}");
+            return true;
+        }
+        if (rt.action == 4) { // READ_SNAPSHOT
+            String s = "{";
+            for (uint8_t ri = 0; ri < g_regCount; ri++) {
+                if (ri) s += ",";
+                s += "\"" + String(g_regs[ri].name[0] ? g_regs[ri].name : String(g_regs[ri].reg).c_str()) + "\":";
+                if (g_regs[ri].type == 3) s += "\"" + formatRegValue(g_regs[ri]) + "\"";
+                else s += formatRegValue(g_regs[ri]);
+            }
+            s += "}";
+            httpServer.send(200, "application/json", s);
+            return true;
+        }
+        if (rt.action == 5) { // EXPORT_CSV
+            String csv = "";
+            for (uint8_t ci = 0; ci < g_csvColCount; ci++) {
+                if (ci) csv += ",";
+                csv += g_csvCols[ci].label;
+            }
+            csv += "\n";
+            for (uint8_t ci = 0; ci < g_csvColCount; ci++) {
+                if (ci) csv += ",";
+                int idx = findRegIdx(g_csvCols[ci].reg, g_csvCols[ci].slot);
+                csv += (idx >= 0) ? formatRegValue(g_regs[idx]) : "0";
+            }
+            csv += "\n";
+            httpServer.send(200, "text/csv", csv);
+            return true;
+        }
+        if (rt.action == 6 && g_bootLen > 0) {
+            streamBundleSlice(g_bootOff, g_bootLen, "text/html; charset=utf-8", true);
+            return true;
+        }
+    }
+    return false;
 }
 
 static void handleRequest() {
@@ -1473,12 +2141,15 @@ static void handleRequest() {
     if (q >= 0) path = path.substring(0, q);
     if (path == "/api/status") { handleStatus(); return; }
     if (path == "/api/siso") { handleSiso(); return; }
+    if (path == "/sse") { handleSse(); return; }
+    if (path == "/dolphincss.css" || path == "/dolphin-css.css" ||
+        path.endsWith("/dolphincss.css") || path.endsWith("/dolphin-css.css")) {
+        handleCss();
+        return;
+    }
+    if (dispatchDlsRoute(path)) return;
     if (path == "/" || path == "/index.html") {
-        if (g_bootLen > 0) {
-            streamBundleSlice(g_bootOff, g_bootLen, "text/html; charset=utf-8", true);
-            return;
-        }
-        streamBundleSlice(0, MCU_DOLP_BUNDLE_LEN, "application/octet-stream", false);
+        handleRoot();
         return;
     }
     if (path == "/app.dolp" || path == "/ui.dolp") {
@@ -1502,34 +2173,99 @@ static void handleRequest() {
         streamBundleSlice(g_bootOff, g_bootLen, "text/html; charset=utf-8", true);
         return;
     }
+    Serial.print("[http] 404 "); Serial.println(path);
     httpServer.send(404, "text/plain", "Dolphin .dolp MCU: asset not found");
+}
+
+static void pollTitanTcp() {
+    if (titanTcpServer.hasClient()) {
+        if (titanTcpClient && titanTcpClient.connected()) titanTcpClient.stop();
+        titanTcpClient = titanTcpServer.available();
+        g_tcpSisoLen = 0;
+    }
+    while (titanTcpClient && titanTcpClient.connected() && titanTcpClient.available() > 0) {
+        uint8_t b = (uint8_t)titanTcpClient.read();
+        if (g_tcpSisoLen == 0 && b != 'S') continue;
+        if (g_tcpSisoLen == 1 && b != 'I') { g_tcpSisoLen = (b == 'S') ? 1 : 0; continue; }
+        g_tcpSisoBuf[g_tcpSisoLen++] = b;
+        if (g_tcpSisoLen == 6) {
+            uint16_t reg = ((uint16_t)g_tcpSisoBuf[2] << 8) | g_tcpSisoBuf[3];
+            int16_t val = (int16_t)(((uint16_t)g_tcpSisoBuf[4] << 8) | g_tcpSisoBuf[5]);
+            g_tcpSisoLen = 0;
+            setRegNum(reg, 0, (float)val, true);
+            Titan.dispatchSiso(reg, val);
+        }
+    }
+}
+
+static void pollTimers() {
+    uint32_t now = millis();
+    for (uint8_t i = 0; i < MAX_DLS_TIMERS; i++) {
+        if (!g_timers[i].active) continue;
+        if ((int32_t)(now - g_timers[i].nextMs) >= 0) {
+            uint16_t tid = g_timers[i].id;
+            if (g_timers[i].repeat) g_timers[i].nextMs = now + g_timers[i].delayMs;
+            else g_timers[i].active = false;
+            for (uint8_t ri = 0; ri < g_ruleCount; ri++) {
+                if (g_rules[ri].trigger == 0x03 && g_rules[ri].argA == tid) runRule(g_rules[ri]);
+            }
+        }
+    }
 }
 
 void setup() {
     Serial.begin(115200);
     delay(200);
+    memset(g_timers, 0, sizeof(g_timers));
     bundleParse();
     Titan.init(201);
+    for (uint8_t i = 0; i < g_ruleCount; i++) {
+        if (g_rules[i].trigger == 0x01) runRule(g_rules[i]); // ON_BOOT
+        else if (g_rules[i].trigger == 0x03 && g_rules[i].argB > 0) {
+            startTimer(g_rules[i].argA, g_rules[i].argB, true); // ON_TIMER
+        }
+    }
+    WiFi.persistent(false);
+#ifdef ESP8266
+    WiFi.setSleepMode(WIFI_NONE_SLEEP);
+#endif
     WiFi.mode(strlen(STA_SSID) > 0 ? WIFI_AP_STA : WIFI_AP);
+    WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
     WiFi.softAP(AP_SSID, AP_PASS);
     if (strlen(STA_SSID) > 0) WiFi.begin(STA_SSID, STA_PASS);
 
-    httpServer.on("/", HTTP_GET, handleRequest);
-    httpServer.on("/api/status", HTTP_GET, handleRequest);
-    httpServer.on("/api/siso", HTTP_GET, handleRequest);
-    httpServer.on("/api/siso", HTTP_POST, handleRequest);
+    httpServer.on("/", HTTP_GET, handleRoot);
+    httpServer.on("/index.html", HTTP_GET, handleRoot);
+    httpServer.on("/dolphincss.css", HTTP_GET, handleCss);
+    httpServer.on("/dolphin-css.css", HTTP_GET, handleCss);
+    httpServer.on("/api/status", HTTP_GET, handleStatus);
+    httpServer.on("/api/siso", HTTP_GET, handleSiso);
+    httpServer.on("/api/siso", HTTP_POST, handleSiso);
+    httpServer.on("/sse", HTTP_GET, handleSse);
     httpServer.onNotFound(handleRequest);
     httpServer.begin();
+    titanTcpServer.begin();
 
     Serial.println();
-    Serial.print("dolp ready: "); Serial.print(BUNDLE_NAME);
+    Serial.print("dolp ready: "); Serial.print(g_metaName[0] ? g_metaName : BUNDLE_NAME);
     Serial.print(" ("); Serial.print(MCU_DOLP_BUNDLE_LEN);
     Serial.print(" B, dls1="); Serial.print(g_bundleOk ? "true" : "false");
-    Serial.print(") http://"); Serial.println(WiFi.softAPIP());
+    Serial.print(", regs="); Serial.print(g_regCount);
+    Serial.print(", rules="); Serial.print(g_ruleCount);
+    Serial.print(", routes="); Serial.print(g_routeCount);
+    Serial.print(", heap="); Serial.print(ESP.getFreeHeap());
+    if (MCU_EXTRA_CSS_HAS) {
+        Serial.print(", css="); Serial.print(MCU_EXTRA_CSS_LEN);
+        Serial.print(MCU_EXTRA_CSS_GZIP ? "B gz" : "B raw");
+    }
+    Serial.print(") http://"); Serial.print(WiFi.softAPIP());
+    Serial.println(" | tcp:9091 | /sse");
 }
 
 void loop() {
     httpServer.handleClient();
+    pollTitanTcp();
+    pollTimers();
     Titan.poll();
 }
 )INO";
@@ -1654,7 +2390,7 @@ static int cmd_flash(int argc, char* argv[], const std::string& binary_dir) {
     std::string sketch_dir, sketch_file;
     if (is_dolp_file(filename)) {
         DolpWifiConfig wifi;
-        parse_dolp_wifi_flags(argc, argv, 5, wifi);
+        if (!parse_dolp_wifi_flags(argc, argv, 5, wifi)) return 1;
         std::cout << "Packaging .dolp capsule " << filename << " for " << board->name
                   << " (" << board->family_name << ")...\n";
         if (!prepare_dolp_sketch(filename, binary_dir, name, *board, wifi,
@@ -1879,7 +2615,7 @@ static int cmd_hex(int argc, char* argv[], const std::string& binary_dir) {
     std::string sketch_dir, sketch_file;
     if (is_dolp_file(filename)) {
         DolpWifiConfig wifi;
-        parse_dolp_wifi_flags(argc, argv, 4, wifi);
+        if (!parse_dolp_wifi_flags(argc, argv, 4, wifi)) return 1;
         std::cout << "Packaging .dolp capsule " << filename << " for " << board->name << "...\n";
         if (!prepare_dolp_sketch(filename, binary_dir, name, *board, wifi,
                                  sketch_dir, sketch_file))

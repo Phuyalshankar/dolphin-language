@@ -248,14 +248,21 @@ g++ -std=c++17 -O2 -pthread -I. tests/test_danphe_ndk_harness.cpp tests/test_dan
   - Memory budget: `<160B` static SRAM on AVR (`RING_SZ=64`, `MAX_BINDS=8`, `MAX_REGS=8`); larger on ESP8266/ESP32 (`256/32/64`).
   - Verified compiling cleanly on **`uno` (AVR)**, **`esp8266`**, and **`esp32`**.
   - Note: in external `D:\titan-bus\cpp\TitanMicroBus_Arduino.h` line 178, `cmd < 32` should be `cmd < 64` (left untouched outside this repo).
-- **Direct `.dolp` capsule flashing (`src/cli/dolphin.cpp`):**
-  - `dolphin hex|flash <file.dolp> esp8266|esp32 [port] [--ap-ssid X] [--ap-pass Y] [--ssid S] [--pass P]` bakes any Danphe `.dolp` (`DLS1` server bundle or raw UI capsule) into `PROGMEM` (`dolp_bundle.h`), generates a standalone HTTP (`/` / `/app.dolp` / `/server.dolp` / `/api/status` / `/api/siso`) + **Titan-Bus SISO** server sketch, compiles directly (`xtensa-lx106-elf-gcc` / `xtensa-esp32-elf-gcc`), and flashes with Dolphin's native ESP8266 ROM flasher or `esptool` (**zero `arduino-cli`, zero `node`**).
+- **Direct `.dolp` capsule flashing + in-PROGMEM `DLS1` Backend VM + gzip CSS bundling (`src/cli/dolphin.cpp`):**
+  - `dolphin hex|flash <file.dolp> esp8266|esp32 [port] [--ap-ssid X] [--ap-pass Y] [--ssid S] [--pass P] [--css <file> ...]` bakes any Danphe `.dolp` (`DLS1` server bundle or raw UI capsule) into `PROGMEM` (`dolp_bundle.h`), runs an embedded **C++ `DLS1` Backend VM** straight out of `PROGMEM` (`0x07` `META_INFO`, `0x01` `REG_SCHEMA`, `0x02` `RULES_VM` bytecode interpreter with `ON_BOOT`/`ON_REG_CHANGE`/`ON_TIMER` & `SET_*`/`COPY`/`ADD`/`MUL`/`SUB`/`CMP_*_SKIP`/`START_TIMER`/`CANCEL_TIMER`/`BROADCAST_REG`, `0x03` `ROUTES` dispatcher, `0x05` `STORAGE` CSV export), plus **live `GET /sse`**, **`TCP :9091` 6-byte Titan-Bus SISO server**, `/api/status` (incl. `cssBytes`, `cssGzipped`), and `/api/siso`.
+  - **Errorless CSS bundling for demos:** repeatable `--css <file>` concatenates & **gzip-9 compresses** stylesheets via a temp `.py` script (skips Windows `WindowsApps` Store stub, falls back to Arduino15 `python_bin`), auto-discovers sibling `dolphincss.css` / `dolphin-css.css` / `../ui/dolphincss.css`, serves `/dolphincss.css` & `/dolphin-css.css` with `Cache-Control: public, max-age=86400`, fails cleanly on missing flag values / missing CSS files / `--ap-pass < 8 chars`, and warns loudly if `boot.html.gz` links external CSS without `--css`.
   - AVR targets (`uno`/`nano`/`mega`) fail cleanly with an explicit Wi-Fi/flash-size error.
-  - Verified on the real 8-page `D:\danphe-lvgl\node_modules\danphe-web\mcu\build\solar.server.dolp` (183,794 bytes):
-    - `esp8266`: **492,416 bytes** `.bin` (~19KB smaller than `arduino-cli`'s 511,408B!) — **PASS**
-    - `esp32`: **1,146,208 bytes** `.bin` (~15KB smaller than `arduino-cli`'s 1,161,728B!) + bootloader (23,552B) + partitions (3,072B) — **PASS**
-    - **Real hardware (`COM4` ESP8266EX):** flashed cleanly (`Hash of data verified.`), booted printing Titan-Bus `'SI'` (`REG_BUS_STATUS=1`) + **`dolp ready: solar.server (183794 B, dls1=true) http://192.168.4.1`** (AP `Danphe-Solar-8P`).
-    - Caught & fixed `ESP_FLASH_END` (`error=6`) on large ESP8266 ROM images in `src/cli/native_flasher.cpp` (pass `reboot=1` before RTS hard reset).
+  - **Demo capsules stored in `examples/dolp/`:** `school.server.dolp` (342,854 B, 48-page School ERP with mobile `#side-rail` menu fix verified in `390x844` browser) and `solar.server.dolp` (183,794 B, 8-page Solar SCADA).
+  - **ESP8266 HTTP reliability fixes:** replaced manual `if (written == 0) break;` streaming with core `httpServer.send_P()`, added `WIFI_NONE_SLEEP`, `WiFi.persistent(false)`, explicit `WiFi.softAPConfig(192.168.4.1)`, explicit `/`, `/index.html`, `/dolphincss.css`, `/dolphin-css.css` routes, and `[http]` + `heap=` Serial logging.
+  - Verified on the real 8-page `examples/dolp/solar.server.dolp` (183,794 bytes, no `--css`, zero warnings):
+    - `esp8266`: **500,640 bytes** `.bin` (~11KB smaller than `arduino-cli`'s 511,408B!) — **PASS**
+    - `esp32`: **1,155,296 bytes** `.bin` (~6KB smaller than `arduino-cli`'s 1,161,728B!) + bootloader (23,552B) + partitions (3,072B) — **PASS**
+    - **Real hardware (`COM4` ESP8266EX, `--native-flash` with ZERO `arduino-cli`/`node`/`esptool`/`upload.py`):** **PASS first try!** (`ESP_FLASH_END` fix verified on 500KB image!).
+    - Serial boot output at `115200`: Titan-Bus `'SI'` + **`dolp ready: energy_scada (183794 B, dls1=true, regs=3, rules=1, routes=5) http://192.168.4.1 | tcp:9091 | /sse`**.
+  - Verified on the **48-page `examples/dolp/school.server.dolp` (342,854 bytes, 12 DLS1 sections)** with `--css dolphin-css.css --css danphe-school.css` (`380,480 B` raw -> **`49,922 B` gzip-9**):
+    - `esp8266` (`COM4`, `--native-flash`): **710,448 bytes** `.bin` (~17% of 4MB flash) — **PASS first try!** Confirmed working live on phone!
+    - Serial boot output at `115200`: Titan-Bus `'SI'` + **`dolp ready: danphe_school (342854 B, dls1=true, regs=31, rules=1, routes=3, heap=35488, css=49922B gz) http://192.168.4.1 | tcp:9091 | /sse`** (AP `Danphe-School-48P`).
+    - `esp32`: **1,353,968 bytes** `.bin` (`css-gz 380480 B -> 49922 B gzipped`) — **PASS**.
 - `dolphin_hardware_runtime.hpp` currently uses Arduino API (`pinMode`, `digitalWrite`, `Serial`, etc.); full removal of Arduino cores requires Phase 3 HAL work.
 - 12 skipped tests need enabling or documented intentional skip.
 - `dolphin vscode` extension packaging currently depends on local `.vsix`/source copy; not part of current MCU focus.
