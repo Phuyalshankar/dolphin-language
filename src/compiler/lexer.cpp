@@ -6,10 +6,18 @@
 
 // ─── ANSI colour helpers for error output ────────────────────────────────────
 static std::string ansi_red(const std::string& s)  { return "\033[1;31m" + s + "\033[0m"; }
-static std::string ansi_bold(const std::string& s) { return "\033[1m"    + s + "\033[0m"; }
 static std::string ansi_cyan(const std::string& s) { return "\033[1;36m" + s + "\033[0m"; }
 
-Lexer::Lexer(const std::string& source) : source(source) {}
+Lexer::Lexer(const std::string& source) : source(source) {
+    // Strip optional UTF-8 BOM (e.g. files written by PowerShell 5.1).
+    if (this->source.size() >= 3 &&
+        static_cast<unsigned char>(this->source[0]) == 0xEF &&
+        static_cast<unsigned char>(this->source[1]) == 0xBB &&
+        static_cast<unsigned char>(this->source[2]) == 0xBF) {
+        current = 3;
+        start = 3;
+    }
+}
 
 bool Lexer::isAtEnd() const { return current >= source.length(); }
 
@@ -134,20 +142,19 @@ Token Lexer::templateToken() {
 
 // ─── Number token ─────────────────────────────────────────────────────────────
 Token Lexer::numberToken() {
-    bool is_hex    = false;
-    bool is_binary = false;
-
     if (source[start] == '0' && !isAtEnd()) {
         if (peek() == 'x' || peek() == 'X') {
-            is_hex = true;
             advance(); // consume 'x'
+            size_t digits_start = current;
             while (!isAtEnd() && std::isxdigit((unsigned char)peek())) advance();
+            if (current == digits_start) return errorToken("Invalid hexadecimal literal: expected hex digits after '0x'.");
             return makeToken(TOKEN_INT);
         }
         if (peek() == 'b' || peek() == 'B') {
-            is_binary = true;
             advance(); // consume 'b'
+            size_t digits_start = current;
             while (!isAtEnd() && (peek() == '0' || peek() == '1')) advance();
+            if (current == digits_start) return errorToken("Invalid binary literal: expected 0 or 1 digits after '0b'.");
             return makeToken(TOKEN_INT);
         }
     }

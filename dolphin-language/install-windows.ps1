@@ -123,6 +123,8 @@ function Build-FromSourceDir {
                 "src/cli/dolphin.cpp",
                 "src/cli/repl.cpp",
                 "src/cli/toolchain_installer.cpp",
+                "src/cli/mcu_toolchain.cpp",
+                "src/cli/library_manager.cpp",
                 "src/compiler/lexer.cpp",
                 "src/compiler/parser.cpp",
                 "src/compiler/checker.cpp",

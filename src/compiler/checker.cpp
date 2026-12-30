@@ -62,7 +62,7 @@ bool StaticAnalyzer::isDeclared(const std::string& name) const {
         "print", "println", "input", "len", "range", "count", "grid", "data", "Data", "Table", "watch", "pulse", "pipe", "sync", "type", "parseInt", "parseFloat",
         "str", "int", "float", "isOdd", "isEven", "setTimeout", "setInterval", "sleep", "Sleep", "random",
         "Math", "JSON", "File", "Date", "Patro", "patro", "NepaliDate", "nepaliDate", "Miti", "miti", "Aaja", "aaja", "Aja", "aja", "gate", "bar", "samaya", "mahina", "barsa", "nepali",
-        "Random", "Process", "Dolphin", "DB", "Mongo", "MongoDB", "UI", "UB", "DolphinUB", "DolphinCSS", "HTTP", "Http", "TCP", "Tcp", "Wifi", "WiFi",
+        "Random", "Process", "Dolphin", "Danphe", "DanpheReg", "DB", "Mongo", "MongoDB", "UI", "UB", "DolphinUB", "DolphinCSS", "HTTP", "Http", "TCP", "Tcp", "Wifi", "WiFi",
         "Bluetooth", "Zigbee", "CAN", "Modbus", "PLC", "DolphinPLC", "RTSP", "DolphinRTSP", "SIP", "DolphinSIP", "Titan", "WebSocket", "HL7", "GPS", "SDCard", "SD", "Sensor", "System", "Sys", "Board", "board", "Chip", "chip", "MCU", "mcu", "GPIO", "Pin", "pin", "Template", "Object", "Audio", "HIGH", "LOW",
         "INPUT", "OUTPUT", "PIN_INPUT", "PIN_OUTPUT", "Port", "BitPort", "self", "__super__",
         // Arduino common constants & Direct Hardware Port Registers
@@ -102,6 +102,7 @@ const VariableInfo* StaticAnalyzer::getVariable(const std::string& name) const {
 void StaticAnalyzer::analyze(const std::unique_ptr<BlockStmt>& ast) {
     // Clear and initialize global scope
     scope_stack.clear();
+    loop_depth = 0;
     pushScope(); // Global scope
     
     if (ast) {
@@ -127,7 +128,7 @@ void StaticAnalyzer::checkNode(const ASTNode* node) {
 void StaticAnalyzer::checkExpr(const Expr* expr) {
     if (!expr) return;
 
-    if (auto* lit = dynamic_cast<const LiteralExpr*>(expr)) {
+    if (dynamic_cast<const LiteralExpr*>(expr)) {
         // Nothing to check for raw literals
     }
     else if (auto* id = dynamic_cast<const IdentifierExpr*>(expr)) {
@@ -188,10 +189,13 @@ void StaticAnalyzer::checkExpr(const Expr* expr) {
     }
     else if (auto* lambda = dynamic_cast<const LambdaExpr*>(expr)) {
         pushScope();
+        int saved_loop_depth = loop_depth;
+        loop_depth = 0;
         for (const auto& arg : lambda->args) {
             declareVariable(arg, "var", false, lambda->line, lambda->column);
         }
         checkNode(lambda->body.get());
+        loop_depth = saved_loop_depth;
         popScope();
     }
     else if (auto* aw = dynamic_cast<const AwaitExpr*>(expr)) {
@@ -317,10 +321,13 @@ void StaticAnalyzer::checkStmt(const Stmt* stmt) {
         declareVariable(fn_decl->name, "function", false, fn_decl->line, fn_decl->column);
         
         pushScope();
+        int saved_loop_depth = loop_depth;
+        loop_depth = 0;
         for (const auto& arg : fn_decl->args) {
             declareVariable(arg, "var", false, fn_decl->line, fn_decl->column);
         }
         checkNode(fn_decl->body.get());
+        loop_depth = saved_loop_depth;
         popScope();
     }
     else if (auto* if_stmt = dynamic_cast<const IfStmt*>(stmt)) {
@@ -332,7 +339,9 @@ void StaticAnalyzer::checkStmt(const Stmt* stmt) {
     }
     else if (auto* while_stmt = dynamic_cast<const WhileStmt*>(stmt)) {
         checkExpr(while_stmt->condition.get());
+        loop_depth++;
         checkNode(while_stmt->body.get());
+        loop_depth--;
     }
     else if (auto* for_range = dynamic_cast<const ForRangeStmt*>(stmt)) {
         checkExpr(for_range->start.get());
@@ -340,7 +349,9 @@ void StaticAnalyzer::checkStmt(const Stmt* stmt) {
         
         pushScope();
         declareVariable(for_range->var_name, "int", false, for_range->line, for_range->column);
+        loop_depth++;
         checkNode(for_range->body.get());
+        loop_depth--;
         popScope();
     }
     else if (auto* for_each = dynamic_cast<const ForEachStmt*>(stmt)) {
@@ -348,22 +359,30 @@ void StaticAnalyzer::checkStmt(const Stmt* stmt) {
         
         pushScope();
         declareVariable(for_each->var_name, "var", false, for_each->line, for_each->column);
+        loop_depth++;
         checkNode(for_each->body.get());
+        loop_depth--;
         popScope();
     }
     else if (auto* inf_loop = dynamic_cast<const InfiniteLoopStmt*>(stmt)) {
+        loop_depth++;
         checkNode(inf_loop->body.get());
+        loop_depth--;
     }
     else if (auto* ret = dynamic_cast<const ReturnStmt*>(stmt)) {
         if (ret->value) {
             checkExpr(ret->value.get());
         }
     }
-    else if (auto* br = dynamic_cast<const BreakStmt*>(stmt)) {
-        // Nothing to check
+    else if (dynamic_cast<const BreakStmt*>(stmt)) {
+        if (loop_depth == 0) {
+            raiseError("'break' can only be used inside a loop.", stmt);
+        }
     }
-    else if (auto* cont = dynamic_cast<const ContinueStmt*>(stmt)) {
-        // Nothing to check
+    else if (dynamic_cast<const ContinueStmt*>(stmt)) {
+        if (loop_depth == 0) {
+            raiseError("'continue' can only be used inside a loop.", stmt);
+        }
     }
     else if (auto* import_stmt = dynamic_cast<const ImportStmt*>(stmt)) {
         if (import_stmt->is_cpp_lib) {
@@ -396,6 +415,8 @@ void StaticAnalyzer::checkStmt(const Stmt* stmt) {
         
         for (const auto& m : cls_decl->methods) {
             pushScope();
+            int saved_loop_depth = loop_depth;
+            loop_depth = 0;
             declareVariable("self", "var", false, cls_decl->line, cls_decl->column);
             for (const auto& cp : cls_decl->params) {
                 declareVariable(cp.name, "var", false, cls_decl->line, cls_decl->column);
@@ -404,6 +425,7 @@ void StaticAnalyzer::checkStmt(const Stmt* stmt) {
                 declareVariable(p, "var", false, cls_decl->line, cls_decl->column);
             }
             checkNode(m.body.get());
+            loop_depth = saved_loop_depth;
             popScope();
         }
     }

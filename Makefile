@@ -26,10 +26,14 @@ ifdef RELEASE
 endif
 
 # ── Auto-detect OS ────────────────────────────────────────
-UNAME_S := $(shell uname -s 2>/dev/null || echo Windows)
+ifeq ($(OS),Windows_NT)
+  UNAME_S := Windows
+else
+  UNAME_S := $(shell uname -s 2>/dev/null || echo Unknown)
+endif
 ifneq (,$(filter MINGW% MSYS% CYGWIN% Windows,$(UNAME_S)))
   EXT = .exe
-  RM  = del /f /q
+  RM  = rm -f
   LIBS = -static -lws2_32 -lpthread
 else
   EXT =
@@ -50,6 +54,9 @@ COMPILER_SRCS = src/compiler/lexer.cpp \
 DOLPHIN_SRCS    = src/cli/dolphin.cpp \
                   src/cli/repl.cpp \
                   src/cli/toolchain_installer.cpp \
+                  src/cli/mcu_toolchain.cpp \
+                  src/cli/library_manager.cpp \
+                  src/cli/native_flasher.cpp \
                   $(COMPILER_SRCS)
 
 TRANSPILER_SRCS = src/compiler/transpiler.cpp \

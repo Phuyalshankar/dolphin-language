@@ -1,6 +1,7 @@
 # Test Native DB (Key-Value + Document Store) in Dolphin
 
 print("--- Test 1: Key-Value DB Storage ---")
+File.remove("test_app.db")
 var db = DB.open("test_app.db")
 db.set("site_title", "My Dolphin Store")
 db.set("admin_email", "shankar@example.com")

@@ -796,6 +796,10 @@ public:
 
     var has(const std::string& key) const {
         if (type == TYPE_OBJECT && object_val) {
+            auto it = object_val->find("has");
+            if (it != object_val->end() && it->second.isFunction()) {
+                return it->second(std::vector<var>{var(key)});
+            }
             return var(object_val->count(key) > 0);
         }
         return var(false);
@@ -880,6 +884,14 @@ public:
 
     template<typename F>
     var find(F callback) const {
+        // Collection objects (e.g. DB.collection()) expose their own find()
+        // function property that accepts a predicate.
+        if (type == TYPE_OBJECT && object_val) {
+            auto it = object_val->find("find");
+            if (it != object_val->end() && it->second.isFunction()) {
+                return it->second(std::vector<var>{var(callback)});
+            }
+        }
         if (type == TYPE_ARRAY && array_val) {
             for (size_t i = 0; i < array_val->size(); ++i) {
                 if constexpr (std::is_invocable_v<F, var, var>) {
@@ -898,6 +910,12 @@ public:
 
     template<typename F>
     var findOne(F callback) const {
+        if (type == TYPE_OBJECT && object_val) {
+            auto it = object_val->find("findOne");
+            if (it != object_val->end() && it->second.isFunction()) {
+                return it->second(std::vector<var>{var(callback)});
+            }
+        }
         return find(callback);
     }
 

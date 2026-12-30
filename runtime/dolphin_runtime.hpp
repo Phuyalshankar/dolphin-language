@@ -15,3 +15,8 @@
 #elif __has_include("runtime/ub.hpp")
   #include "runtime/ub.hpp"
 #endif
+#if __has_include("danphe_core.hpp")
+  #include "danphe_core.hpp"
+#elif __has_include("runtime/danphe_core.hpp")
+  #include "runtime/danphe_core.hpp"
+#endif

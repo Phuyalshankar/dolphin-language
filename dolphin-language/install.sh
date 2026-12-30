@@ -84,6 +84,8 @@ build_from_source() {
       "$work_dir/src/cli/dolphin.cpp" \
       "$work_dir/src/cli/repl.cpp" \
       "$work_dir/src/cli/toolchain_installer.cpp" \
+      "$work_dir/src/cli/mcu_toolchain.cpp" \
+      "$work_dir/src/cli/library_manager.cpp" \
       "$work_dir/src/compiler/lexer.cpp" \
       "$work_dir/src/compiler/parser.cpp" \
       "$work_dir/src/compiler/checker.cpp" \

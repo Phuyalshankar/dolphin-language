@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(dolphin VERSION 1.0.0 LANGUAGES CXX)
+project(dolphin VERSION 2.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -36,6 +36,9 @@ set(DOLPHIN_CLI_SRCS
     src/cli/dolphin.cpp
     src/cli/repl.cpp
     src/cli/toolchain_installer.cpp
+    src/cli/mcu_toolchain.cpp
+    src/cli/library_manager.cpp
+    src/cli/native_flasher.cpp
 )
 
 add_executable(dolphin ${DOLPHIN_CLI_SRCS})

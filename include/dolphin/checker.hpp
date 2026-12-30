@@ -34,6 +34,8 @@ private:
     std::vector<std::map<std::string, VariableInfo>> scope_stack;
     // Arduino Library Bridge: tracks imported lib class names (e.g. "DHT", "Servo")
     mutable std::set<std::string> arduino_lib_classes;
+    // Loop nesting depth (reset per function/lambda/method) for break/continue validation.
+    int loop_depth = 0;
 
     void pushScope();
     void popScope();

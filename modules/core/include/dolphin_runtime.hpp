@@ -49,3 +49,8 @@
   #endif
 
 #endif
+
+// Danphe-Native Pro SISO & register bridge (optional)
+#if __has_include("danphe_core.hpp")
+  #include "danphe_core.hpp"
+#endif

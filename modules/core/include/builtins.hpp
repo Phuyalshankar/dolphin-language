@@ -37,7 +37,8 @@ inline var input(const std::string& prompt = "") {
 
 enum PinMode {
     PIN_INPUT,
-    PIN_OUTPUT
+    PIN_OUTPUT,
+    PIN_INPUT_PULLUP
 };
 
 constexpr bool HIGH = true;
@@ -47,48 +48,71 @@ constexpr bool DOLPHIN_HIGH = true;
 constexpr bool DOLPHIN_LOW = false;
 constexpr PinMode DOLPHIN_INPUT = PIN_INPUT;
 constexpr PinMode DOLPHIN_OUTPUT = PIN_OUTPUT;
+constexpr PinMode DOLPHIN_INPUT_PULLUP = PIN_INPUT_PULLUP;
 
 class Pin {
 private:
-    int pin_num;
-    PinMode mode;
-    bool state = LOW;
-    std::vector<std::function<void(var)>> listeners;
+    // Copies of a Pin (for example captured by value in an event callback)
+    // must refer to the same hardware pin state and listener list.
+    struct State {
+        int pin_num = -1;
+        PinMode mode = PIN_INPUT;
+        bool level = LOW;
+        std::vector<std::function<void(var)>> listeners;
+    };
+    std::shared_ptr<State> st;
+
+    void trigger(var value) {
+        if (!st) return;
+        auto listeners = st->listeners;
+        for (auto& cb : listeners) {
+            cb(value);
+        }
+    }
 
 public:
-    Pin() : pin_num(-1), mode(PIN_INPUT) {}
-    Pin(int p, PinMode m) : pin_num(p), mode(m) {}
-    Pin(const var& p, PinMode m)
-        : pin_num((int)p.toInt()), mode(m) {}
+    Pin() : st(std::make_shared<State>()) {}
+    Pin(int p, PinMode m) : st(std::make_shared<State>()) {
+        st->pin_num = p;
+        st->mode = m;
+    }
+    Pin(const var& p, PinMode m) : st(std::make_shared<State>()) {
+        st->pin_num = (int)p.toInt();
+        st->mode = m;
+    }
 
     void turnOn() {
-        state = HIGH;
-        trigger("change", state);
+        if (!st) return;
+        st->level = HIGH;
+        trigger(var(st->level));
     }
 
     void turnOff() {
-        state = LOW;
-        trigger("change", state);
+        if (!st) return;
+        st->level = LOW;
+        trigger(var(st->level));
     }
 
     void write(const var& s) {
-        state = s.toBool();
-        trigger("change", var(state));
+        if (!st) return;
+        st->level = s.toBool();
+        trigger(var(st->level));
     }
 
     var read() const {
-        return var(state);
+        if (!st) return var(false);
+        return var(st->level);
     }
 
     void on(const std::string& event, std::function<void(var)> callback) {
-        if (event == "change") {
-            listeners.push_back(callback);
+        if (st && event == "change") {
+            st->listeners.push_back(callback);
         }
     }
 
     void on(const var& event, const var& callback) {
-        if (event.toString() == "change" && callback.isFunction()) {
-            listeners.push_back([callback](var value) mutable {
+        if (st && event.toString() == "change" && callback.isFunction()) {
+            st->listeners.push_back([callback](var value) mutable {
                 if (DolphinRuntime::EventLoop::instance().isMainThread()) {
                     callback(std::vector<var>{value});
                 } else {
@@ -99,37 +123,38 @@ public:
     }
 
     var operator[](const std::string& key) {
+        auto state = st;
         if (key == "write") {
-            return var([this](const std::vector<var>& args) -> var {
-                if (args.size() > 0) this->write(args[0]);
+            return var([state](const std::vector<var>& args) -> var {
+                if (state && args.size() > 0) {
+                    Pin copy; copy.st = state; copy.write(args[0]);
+                }
                 return var();
             });
         }
         if (key == "read") {
-            return var([this](const std::vector<var>& args) -> var {
-                return this->read();
+            return var([state](const std::vector<var>& args) -> var {
+                return var(state ? state->level : false);
             });
         }
         if (key == "toggle") {
-            return var([this](const std::vector<var>& args) -> var {
-                this->write(!this->read().toBool());
+            return var([state](const std::vector<var>& args) -> var {
+                if (state) {
+                    state->level = !state->level;
+                    Pin copy; copy.st = state; copy.trigger(var(state->level));
+                }
                 return var();
             });
         }
         if (key == "on") {
-            return var([this](const std::vector<var>& args) -> var {
-                if (args.size() > 1) this->on(args[0], args[1]);
+            return var([state](const std::vector<var>& args) -> var {
+                if (state && args.size() > 1) {
+                    Pin copy; copy.st = state; copy.on(args[0], args[1]);
+                }
                 return var();
             });
         }
         return var();
-    }
-
-private:
-    void trigger(const std::string& event, var value) {
-        for (auto& cb : listeners) {
-            cb(value);
-        }
     }
 };
 

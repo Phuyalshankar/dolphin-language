@@ -39,4 +39,5 @@ print("Top Performers Count: " + topPerformers.size().toString())
 var sortedByMarks = students.find().sortBy("marks", false)
 print("Highest Scorer: " + sortedByMarks[0]["name"].toString() + " (" + sortedByMarks[0]["marks"].toString() + ")")
 
+File.remove("test_crud_advanced.db")
 print("--- Advanced Logic Test Passed Successfully ---")

@@ -28,6 +28,6 @@ auto-down: 2
 auto-down: 1
 auto-down: 0
 --- Test 6: count() without callback returns Array ---
-Array 0-4: null
-Array with step 5: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-Array countdown: [0, 1, 2, 3, 4, 5]
+Array 0-4: [0, 1, 2, 3, 4]
+Array with step 5: [10, 15, 20, 25]
+Array countdown: [5, 4, 3, 2, 1]

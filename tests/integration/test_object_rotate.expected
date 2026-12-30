@@ -5,3 +5,6 @@ Initial sequence:
   LED 3 (blue): OFF
 
 After shifting right by 1:
+  LED 3 (blue): OFF
+  LED 1 (red): ON
+  LED 2 (green): OFF

@@ -1,0 +1,15 @@
+// Danphe-Native Pro <-> Dolphin-CPP Compatibility Test (Zero Magic Numbers / SSOT)
+// Uses named Danphe.* register helpers backed by DanpheReg::* constants.
+
+var total = 0
+loop (i, 1, 6) {
+    total = total + i
+    Danphe.gpio(i)
+}
+
+Danphe.app(1, total)
+var lastGpio = Danphe.gpio()
+var frame6 = Danphe.sisoGpio(lastGpio)
+var frame7 = Danphe.sisoApp(1, total)
+
+println("total=" + total + " gpio=" + lastGpio + " siso6_len=" + len(frame6) + " siso7_len=" + len(frame7))

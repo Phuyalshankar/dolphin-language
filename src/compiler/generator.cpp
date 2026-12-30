@@ -8,9 +8,6 @@
 #include <unordered_set>
 #include <fstream>
 
-// ─── Forward declarations ─────────────────────────────────────────────────────
-static std::string compileSelf(const std::string& raw, const std::string& current_class);
-
 // ─── Helper: compileArgs ─────────────────────────────────────────────────────
 static std::string compileArgs(const std::vector<std::unique_ptr<Expr>>& args, CodegenContext& ctx) {
     std::string result = "std::vector<var>{";
@@ -102,6 +99,11 @@ std::string LiteralExpr::compile(CodegenContext& ctx) const {
 
 // ─── IdentifierExpr ───────────────────────────────────────────────────────────
 std::string IdentifierExpr::compile(CodegenContext& ctx) const {
+    // User declarations shadow built-in function/namespace names. Without
+    // this, e.g. `int count = 42; print(count)` would emit dolphin_count().
+    if (ctx.isDeclared(name) && name != "self" && name != "__super__") {
+        return name;
+    }
     // Map IoT namespaces + builtins
     if (name == "print")       return "dolphin_print";
     if (name == "println")     return "dolphin_println";
@@ -129,6 +131,7 @@ std::string IdentifierExpr::compile(CodegenContext& ctx) const {
     if (name == "nepali")      return "dolphin_nepali";
     if (name == "Miti" || name == "Patro" || name == "NepaliDate") return "DolphinMiti";
     if (name == "UB" || name == "DolphinUB" || name == "DolphinCSS") return "DolphinUB";
+    if (name == "Danphe")      return "DolphinDanphe";
     if (name == "DB" || name == "Mongo" || name == "MongoDB") return "DB";
     if (name == "Random")      return "DolphinRandom";
     if (name == "Process")     return "DolphinProcess";
@@ -145,6 +148,7 @@ std::string IdentifierExpr::compile(CodegenContext& ctx) const {
     if (name == "HL7")         return "DolphinHL7";
     if (name == "OUTPUT")      return "DOLPHIN_OUTPUT";
     if (name == "INPUT")       return "DOLPHIN_INPUT";
+    if (name == "INPUT_PULLUP") return "DOLPHIN_INPUT_PULLUP";
     if (name == "HIGH")        return "DOLPHIN_HIGH";
     if (name == "LOW")         return "DOLPHIN_LOW";
     if (name == "Sleep" || name == "sleep") return "DolphinSleep";
@@ -169,7 +173,20 @@ std::string BinaryExpr::compile(CodegenContext& ctx) const {
                 return lhs_str + ".length()";
             }
             auto lhs_id = dynamic_cast<IdentifierExpr*>(lhs.get());
+            // GPIO constants must not be emitted as `DolphinGPIO.OUTPUT`: on
+            // real Arduino/ESP targets `OUTPUT`, `INPUT`, `INPUT_PULLUP`,
+            // `HIGH` and `LOW` are preprocessor macros, so `DolphinGPIO.OUTPUT`
+            // expands to invalid C++ (`DolphinGPIO.0x1`). Map them to the
+            // macro-safe DOLPHIN_* constants instead.
+            if (lhs_id && lhs_id->name == "GPIO") {
+                if (name == "INPUT")        return "DOLPHIN_INPUT";
+                if (name == "OUTPUT")       return "DOLPHIN_OUTPUT";
+                if (name == "INPUT_PULLUP") return "DOLPHIN_INPUT_PULLUP";
+                if (name == "HIGH")         return "DOLPHIN_HIGH";
+                if (name == "LOW")          return "DOLPHIN_LOW";
+            }
             if ((lhs_str.length() >= 7 && lhs_str.substr(0, 7) == "Dolphin") ||
+                lhs_str == "DanpheReg" ||
                 lhs_str == "WiFi" || lhs_str == "Bluetooth" || lhs_str == "Zigbee" || 
                 lhs_str == "CAN" || lhs_str == "Modbus" || lhs_str == "HL7" || lhs_str == "Titan" || lhs_str == "WebSocket" ||
                 lhs_str == "HTTP" || lhs_str == "TCP" || lhs_str == "File" || lhs_str == "Dolphin" || lhs_str == "GPIO" || lhs_str == "Template" ||
@@ -292,6 +309,7 @@ std::string CallExpr::compile(CodegenContext& ctx) const {
 
         // Check if native namespace
         if ((obj_code.length() >= 7 && obj_code.substr(0, 7) == "Dolphin") ||
+            obj_code == "DanpheReg" ||
             obj_code == "WiFi" || obj_code == "Bluetooth" || obj_code == "Zigbee" || 
             obj_code == "CAN" || obj_code == "Modbus" || obj_code == "PLC" || obj_code == "RTSP" || obj_code == "SIP" || obj_code == "HL7" || obj_code == "Titan" || obj_code == "WebSocket" || 
             obj_code == "GPS" || obj_code == "SDCard" || obj_code == "SD" || obj_code == "Sensor" ||
@@ -303,17 +321,25 @@ std::string CallExpr::compile(CodegenContext& ctx) const {
             return obj_code + "." + method_name + "(" + compileArgsComma(args, ctx) + ")";
         }
 
-        // Check if native var method
+        // Check if native var method. Keep this list in sync with the methods
+        // defined on class var in runtime/core.hpp so calls resolve directly
+        // instead of degrading into obj["method"]() (which turns arrays/strings
+        // into objects and returns null).
         static const std::unordered_set<std::string> native_var_methods = {
-            "on", "emit", "once", "off", "listen", "get", "post", "put", "del", "use",
-            "push", "size", "has", "trim", "isEven", "isOdd", "keys",
-            "values", "entries", "filter", "map", "forEach", "reduce", "sort", "sortBy", "reverse",
-            "join", "split", "indexOf", "substring", "length",
+            "add", "pop", "shift", "unshift",
+            "on", "emit", "once", "off", "listen", "get", "post", "put", "del", "use", "write",
+            "isArray", "isBool", "isDouble", "isFunction", "isInt", "isMatrix", "isNull",
+            "isObject", "isPromise", "isString", "toBool",
+            "push", "size", "has", "trim", "isEven", "isOdd", "keys", "length",
+            "values", "entries", "filter", "map", "find", "findOne", "forEach", "reduce",
+            "sort", "sortBy", "reverse", "join", "split", "indexOf", "substring",
+            "toLowerCase", "toUpperCase",
             "toInt", "toDouble", "toString", "toHex", "toBin", "toBcd",
             "transpose", "matmul", "sigmoid", "sigmoidDerivative", "relu", "reluDerivative", "toArray",
+            "rotateLeft", "rotateRight", "erase",
             "close", "status", "send", "json",
             // HTTP response & Server methods
-            "html", "file", "sendFile", "redirect", "setHeader", "cors", "rateLimit",
+            "html", "file", "sendFile", "redirect", "setHeader", "cors", "rateLimit", "serve_static",
             "static"
         };
 
@@ -321,12 +347,7 @@ std::string CallExpr::compile(CodegenContext& ctx) const {
             return obj_code + "." + method_name + "(" + compileArgsComma(args, ctx) + ")";
         }
 
-        // Built-in array & string methods that exist directly on class var
-        static const std::set<std::string> arr_methods = {
-            "push", "join", "split", "indexOf", "toLowerCase", "toUpperCase", "trim", "substring", "length"
-        };
-
-        // General: obj["method"](args) or obj.call_method(...)
+        // General: object-stored function property
         return obj_code + "[\"" + method_name + "\"](" + compileArgsComma(args, ctx) + ")";
     }
 
@@ -421,7 +442,7 @@ std::string LambdaExpr::compile(CodegenContext& ctx) const {
         ss << "Dolphin.async([=]() mutable {\n";
         
         ctx.indent_level += 2;
-        ctx.scope_stack.push_back({ Scope::SCOPE_BLOCK, std::set<std::string>() });
+        ctx.scope_stack.push_back({ Scope::SCOPE_BLOCK, std::set<std::string>(), "" });
         ctx.typed_scope_stack.push_back({});
         bool old_in_async = ctx.in_async_func;
         ctx.in_async_func = true;
@@ -453,7 +474,7 @@ std::string LambdaExpr::compile(CodegenContext& ctx) const {
     } else {
         bool old_in_func = ctx.in_function;
         ctx.in_function = true;
-        ctx.scope_stack.push_back({ Scope::SCOPE_BLOCK, std::set<std::string>() });
+        ctx.scope_stack.push_back({ Scope::SCOPE_BLOCK, std::set<std::string>(), "" });
         ctx.typed_scope_stack.push_back({});
 
         auto block_body = dynamic_cast<BlockStmt*>(body.get());
@@ -527,7 +548,9 @@ std::string BlockStmt::compile(CodegenContext& ctx) const {
     for (auto const& stmt : statements) {
         if (!stmt) continue;
         ctx.indent(ss);
-        ss << stmt->compile(ctx);
+        std::string code = stmt->compile(ctx);
+        ss << code;
+        if (code.empty() || code.back() != '\n') ss << "\n";
     }
 
     ctx.scope_stack.pop_back();
@@ -559,7 +582,9 @@ std::string VarDeclStmt::compile(CodegenContext& ctx) const {
                 ctx.arduino_lib_objects[name] = callee_id->name;
                 std::string args_str = compileArgsComma(callExpr->args, ctx);
                 std::string lib_type = callee_id->name;
-                std::string decl = lib_type + " " + name + "(" + args_str + ");";
+                std::string decl = args_str.empty()
+                    ? lib_type + " " + name + ";"
+                    : lib_type + " " + name + "(" + args_str + ");";
                 if (ctx.hardware_target && ctx.scope_stack.size() == 1) {
                     ctx.global_stream << decl << "\n";
                     return "";
@@ -580,6 +605,30 @@ std::string VarDeclStmt::compile(CodegenContext& ctx) const {
 
 std::string TypedDeclStmt::compile(CodegenContext& ctx) const {
     ctx.declareTyped(name, type_name);
+
+    // Arduino Library Bridge: `var dht = DHT(4, DHT22)` parses as a typed
+    // declaration (type "var"), so handle it here as well as in VarDeclStmt.
+    // Emit a native C++ object declaration instead of wrapping the library
+    // object in var (which on AVR would treat it as a callable).
+    if (type_name == "var" && initializer) {
+        auto* callExpr = dynamic_cast<CallExpr*>(initializer.get());
+        if (callExpr) {
+            auto* callee_id = dynamic_cast<IdentifierExpr*>(callExpr->callee.get());
+            if (callee_id && ctx.arduino_libs.count(callee_id->name)) {
+                ctx.arduino_lib_objects[name] = callee_id->name;
+                std::string args_str = compileArgsComma(callExpr->args, ctx);
+                std::string decl = args_str.empty()
+                    ? callee_id->name + " " + name + ";\n"
+                    : callee_id->name + " " + name + "(" + args_str + ");\n";
+                if (ctx.hardware_target && ctx.scope_stack.size() == 1) {
+                    ctx.global_stream << decl;
+                    return "";
+                }
+                return decl;
+            }
+        }
+    }
+
     std::string actual_type = type_name;
     if (type_name == "const") {
         actual_type = "const var";
@@ -1048,5 +1097,151 @@ std::string generateHardwareCode(const std::unique_ptr<BlockStmt>& ast) {
     ss << "    DolphinRuntime::pollPins();\n";
     ss << "}\n";
 
+    return ss.str();
+}
+
+std::string generateDanpheNdkCode(const std::unique_ptr<BlockStmt>& ast) {
+    CodegenContext ctx;
+    ctx.scope_stack.push_back({ Scope::SCOPE_BLOCK, {}, "" });
+    ctx.typed_scope_stack.push_back({});
+
+    std::stringstream globals_ss;
+    std::stringstream funcs_ss;
+    std::stringstream init_ss;
+    std::stringstream tick_ss;
+
+    const Stmt* loopBlock = nullptr;
+    const Stmt* loopStmt = nullptr;
+    for (const auto& stmt : ast->statements) {
+        if (auto* loop = dynamic_cast<const InfiniteLoopStmt*>(stmt.get())) {
+            loopBlock = loop->body.get();
+            loopStmt = stmt.get();
+            break;
+        }
+    }
+
+    // Hoist top-level state into file scope so both danphe_logic_init() and
+    // danphe_logic_tick() can see and share it (matching Arduino setup/loop
+    // and long-lived NDK firmware expectations).
+    std::set<const Stmt*> hoisted;
+    for (const auto& stmt : ast->statements) {
+        if (!stmt || stmt.get() == loopStmt) continue;
+        if (auto* vd = dynamic_cast<const VarDeclStmt*>(stmt.get())) {
+            ctx.declare(vd->name);
+            globals_ss << "var " << vd->name << ";\n";
+            hoisted.insert(stmt.get());
+        } else if (auto* td = dynamic_cast<const TypedDeclStmt*>(stmt.get())) {
+            ctx.declareTyped(td->name, td->type_name);
+            std::string actual_type = td->type_name;
+            if (td->type_name == "const") actual_type = "const var";
+            else if (td->type_name == "int" || td->type_name == "string" ||
+                     td->type_name == "bool" || td->type_name == "double" ||
+                     td->type_name == "float") actual_type = "var";
+            if (td->type_name == "const") {
+                std::string init = td->initializer ? td->initializer->compile(ctx) : "var()";
+                globals_ss << "const var " << td->name << " = " << init << ";\n";
+            } else {
+                globals_ss << actual_type << " " << td->name << ";\n";
+            }
+            hoisted.insert(stmt.get());
+        } else if (auto* assign = dynamic_cast<const AssignStmt*>(stmt.get())) {
+            if (auto* id = dynamic_cast<const IdentifierExpr*>(assign->lhs.get())) {
+                if (!ctx.isDeclared(id->name) && assign->op == "=") {
+                    ctx.declare(id->name);
+                    globals_ss << "var " << id->name << ";\n";
+                    hoisted.insert(stmt.get());
+                }
+            }
+        }
+    }
+
+    // Functions and classes can reference hoisted globals, so compile them now.
+    for (const auto& stmt : ast->statements) {
+        if (dynamic_cast<const FuncDeclStmt*>(stmt.get()) || dynamic_cast<const ClassDeclStmt*>(stmt.get())) {
+            funcs_ss << stmt->compile(ctx) << "\n";
+        }
+    }
+    // Top-level statements run once during init, preserving source order.
+    for (const auto& stmt : ast->statements) {
+        if (!stmt) continue;
+        if (dynamic_cast<const FuncDeclStmt*>(stmt.get()) ||
+            dynamic_cast<const ClassDeclStmt*>(stmt.get())) continue;
+        if (stmt.get() == loopStmt) continue;
+        if (hoisted.count(stmt.get())) {
+            if (auto* vd = dynamic_cast<const VarDeclStmt*>(stmt.get())) {
+                if (vd->initializer) {
+                    init_ss << "    " << vd->name << " = "
+                            << vd->initializer->compile(ctx) << ";\n";
+                }
+            } else if (auto* td = dynamic_cast<const TypedDeclStmt*>(stmt.get())) {
+                if (td->type_name != "const") {
+                    std::string actual_type = td->type_name;
+                    if (td->type_name == "int" || td->type_name == "string" ||
+                        td->type_name == "bool" || td->type_name == "double" ||
+                        td->type_name == "float") actual_type = "var";
+                    std::string init = td->initializer
+                        ? td->initializer->compile(ctx)
+                        : (actual_type == "var" ? "var()" : td->type_name + "()");
+                    init_ss << "    " << td->name << " = " << init << ";\n";
+                }
+            } else if (auto* assign = dynamic_cast<const AssignStmt*>(stmt.get())) {
+                if (auto* id = dynamic_cast<const IdentifierExpr*>(assign->lhs.get())) {
+                    init_ss << "    " << id->name << " = "
+                            << assign->rhs->compile(ctx) << ";\n";
+                }
+            }
+            continue;
+        }
+        std::string compiled = stmt->compile(ctx);
+        if (!compiled.empty()) init_ss << "    " << compiled << "\n";
+    }
+    // The infinite loop body becomes the periodic tick handler.
+    if (loopBlock) {
+        if (auto* block = dynamic_cast<const BlockStmt*>(loopBlock)) {
+            for (const auto& stmt : block->statements) {
+                if (!stmt) continue;
+                std::string compiled = stmt->compile(ctx);
+                if (!compiled.empty()) tick_ss << "    " << compiled << "\n";
+            }
+        } else {
+            std::string compiled = loopBlock->compile(ctx);
+            if (!compiled.empty()) tick_ss << "    " << compiled << "\n";
+        }
+    }
+
+    std::stringstream ss;
+    ss << "// Generated by Dolphin transpiler for Danphe-Native Pro (Offline NDK / Embedded)\n";
+    ss << "#if __has_include(\"danphe_core.hpp\")\n";
+    ss << "#include \"danphe_core.hpp\"\n";
+    ss << "#elif __has_include(\"runtime/danphe_core.hpp\")\n";
+    ss << "#include \"runtime/danphe_core.hpp\"\n";
+    ss << "#else\n";
+    ss << "#include \"dolphin_runtime.hpp\"\n";
+    ss << "#endif\n\n";
+    ss << globals_ss.str();
+    if (!globals_ss.str().empty()) ss << "\n";
+    ss << funcs_ss.str();
+    if (!funcs_ss.str().empty()) ss << "\n";
+    ss << ctx.global_stream.str();
+    ss << "extern \"C\" {\n\n";
+    ss << "void danphe_logic_init() {\n";
+    ss << init_ss.str();
+    ss << "}\n\n";
+    ss << "void danphe_logic_tick() {\n";
+    ss << tick_ss.str();
+    ss << "}\n\n";
+    ss << "void danphe_reg_write(uint16_t reg, uint8_t slot, int16_t val) {\n";
+    ss << "    DolphinDanphe.bus.write(reg, slot, val);\n";
+    ss << "}\n\n";
+    ss << "int16_t danphe_reg_read(uint16_t reg, uint8_t slot) {\n";
+    ss << "    return DolphinDanphe.bus.read(reg, slot);\n";
+    ss << "}\n\n";
+    ss << "bool danphe_siso_ingest6(const uint8_t* data, size_t len) {\n";
+    ss << "    return DolphinDanphe.bus.ingest6(data, len);\n";
+    ss << "}\n\n";
+    ss << "bool danphe_siso_ingest7(const uint8_t* data, size_t len) {\n";
+    ss << "    return DolphinDanphe.bus.ingest7(data, len);\n";
+    ss << "}\n\n";
+    ss << "} // extern \"C\"\n";
     return ss.str();
 }

@@ -2,9 +2,9 @@
  * lib_parser.cpp — Arduino Library Header Parser & Dolphin Wrapper Generator
  *
  * Flow:
- *   dolphin install LiquidCrystal
- *       → arduino-cli lib install "LiquidCrystal"
- *       → find LiquidCrystal.h in arduino-cli library path
+ *   dolphin install lcd
+ *       → install library via Dolphin library manager
+ *       → find LiquidCrystal.h in installed Arduino library path
  *       → parse classes / methods / constructors from header
  *       → generate ~/.dolphin/wrappers/<name>.dlib  (Dolphin lib descriptor)
  *
@@ -110,45 +110,52 @@ static std::string get_dolphin_dir() {
     return dir;
 }
 
-// Find where arduino-cli keeps libraries
+// Find installed Arduino libraries using the same roots the direct MCU
+// compiler scans. No external tool is executed.
 static std::string get_arduino_lib_dir() {
-    // Try to get from arduino-cli config
-#ifdef _WIN32
-    FILE* pipe = _popen("arduino-cli config get directories.data 2>nul", "r");
-#else
-    FILE* pipe = popen("arduino-cli config get directories.data 2>/dev/null", "r");
-#endif
-    std::string data_dir;
-    if (pipe) {
-        char buf[512];
-        while (fgets(buf, sizeof(buf), pipe)) data_dir += buf;
-#ifdef _WIN32
-        _pclose(pipe);
-#else
-        pclose(pipe);
-#endif
-        // trim
-        while (!data_dir.empty() && (data_dir.back() == '\n' || data_dir.back() == '\r' || data_dir.back() == ' '))
-            data_dir.pop_back();
-    }
-
-    // Common paths to check
     std::vector<std::string> candidates;
-    if (!data_dir.empty()) {
-        candidates.push_back(data_dir + "/libraries");
+    if (const char* dir = std::getenv("DOLPHIN_LIBRARY_DIR")) {
+        if (*dir) candidates.push_back(dir);
+    }
+    if (const char* list = std::getenv("DOLPHIN_ARDUINO_LIBS")) {
+        std::string raw(list);
+#ifdef _WIN32
+        char sep = ';';
+#else
+        char sep = ':';
+#endif
+        size_t pos = 0;
+        while (pos <= raw.size()) {
+            size_t next = raw.find(sep, pos);
+            std::string item = (next == std::string::npos)
+                ? raw.substr(pos) : raw.substr(pos, next - pos);
+            if (!item.empty()) candidates.push_back(item);
+            if (next == std::string::npos) break;
+            pos = next + 1;
+        }
     }
     const char* home = std::getenv("USERPROFILE");
     if (!home) home = std::getenv("HOME");
     if (home) {
-        candidates.push_back(std::string(home) + "/Documents/Arduino/libraries");
-        candidates.push_back(std::string(home) + "/AppData/Local/Arduino15/libraries");
-        candidates.push_back(std::string(home) + "/.arduino15/libraries");
+        std::string h(home);
+#ifdef _WIN32
+        candidates.push_back(h + "\\Documents\\Arduino\\libraries");
+        if (const char* local = std::getenv("LOCALAPPDATA")) {
+            candidates.push_back(std::string(local) + "\\Arduino15\\libraries");
+        }
+#elif defined(__APPLE__)
+        candidates.push_back(h + "/Documents/Arduino/libraries");
+        candidates.push_back(h + "/Library/Arduino15/libraries");
+#else
+        candidates.push_back(h + "/Arduino/libraries");
+        candidates.push_back(h + "/.arduino15/libraries");
+        candidates.push_back(h + "/.local/share/arduino15/libraries");
+#endif
+        candidates.push_back(h + "/.dolphin/libraries");
     }
-    candidates.push_back("C:/Users/USER/AppData/Local/Arduino15/libraries");
-    candidates.push_back("C:/Users/USER/Documents/Arduino/libraries");
-
     for (const auto& p : candidates) {
-        if (fs::exists(p)) return p;
+        std::error_code ec;
+        if (fs::is_directory(p, ec)) return p;
     }
     return "";
 }
@@ -547,40 +554,4 @@ std::string get_arduino_class_name(const std::string& alias_lower) {
 std::string get_arduino_include(const std::string& alias_lower) {
     auto [inc, cls] = load_lib_descriptor(alias_lower);
     return inc;
-}
-
-#include "utils.hpp"
-
-static void add_library_to_manifest(const std::string& alias, const std::string& lib_name) {
-    std::vector<std::string> manifests = {"package.json", "dolphin.json"};
-    for (const auto& m : manifests) {
-        if (fs::exists(m)) {
-            if (inject_into_json_manifest(m, "dependencies", alias, "latest")) {
-                std::cout << "  \033[32m[updated]\033[0m " << m << " (added dependency: " << alias << ")\n";
-            }
-        }
-    }
-}
-
-int dolphin_lib_install(const std::string& alias) {
-    std::string alias_lower = alias;
-    std::transform(alias_lower.begin(), alias_lower.end(), alias_lower.begin(), ::tolower);
-
-    auto it = KNOWN_LIBS.find(alias_lower);
-    std::string lib_name = alias;
-    if (it != KNOWN_LIBS.end()) {
-        lib_name = std::get<0>(it->second);
-    }
-
-    std::string install_cmd = "arduino-cli lib install \"" + lib_name + "\"";
-    std::cout << "  Installing: " << lib_name << " ...\n";
-    int rc = std::system(install_cmd.c_str());
-    if (rc != 0) {
-        std::cerr << "  [error] arduino-cli install failed for '" << lib_name << "'\n";
-        return rc;
-    }
-
-    generate_lib_wrapper(alias_lower);
-    add_library_to_manifest(alias_lower, lib_name);
-    return 0;
 }

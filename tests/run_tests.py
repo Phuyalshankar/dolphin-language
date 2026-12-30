@@ -29,6 +29,8 @@ def get_actual_output(dolphin_bin, dolphin_file, timeout=30):
         [dolphin_bin, "run", dolphin_file],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=timeout
     )
     

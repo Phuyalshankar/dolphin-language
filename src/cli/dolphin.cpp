@@ -21,9 +21,6 @@
 #include "parser.hpp"
 #include "ast.hpp"
 #include "checker.hpp"
-#ifdef _WIN32
-#include <windows.h>
-#endif
 #include <fstream>
 #include <sstream>
 #include <iostream>
@@ -35,14 +32,22 @@
 #include <filesystem>
 #include <algorithm>
 #include <chrono>
+#include <cerrno>
+#include <cstdint>
+#include <iomanip>
+#include "mcu_toolchain.hpp"
+#include "library_manager.hpp"
+#include "native_flasher.hpp"
 
 // Forward declarations from generator.cpp
 std::string generateCode(const std::unique_ptr<BlockStmt>& ast);
 std::string generateHardwareCode(const std::unique_ptr<BlockStmt>& ast);
+std::string generateDanpheNdkCode(const std::unique_ptr<BlockStmt>& ast);
 // Forward declaration from repl.cpp (if available)
 int dolphin_repl();
 // Forward declaration from lib_parser.cpp
 int dolphin_lib_install(const std::string& alias);
+bool generate_lib_wrapper(const std::string& alias_lower);
 // Forward declaration from toolchain_installer.cpp
 int cmd_toolchain(int argc, char** argv);
 
@@ -53,8 +58,11 @@ int cmd_toolchain(int argc, char** argv);
 #    define WIN32_LEAN_AND_MEAN
 #  endif
 #  include <windows.h>
+#  include <process.h>
 #  define USE_COLOR 0
 #else
+#  include <sys/wait.h>
+#  include <unistd.h>
 #  define USE_COLOR 1
 #endif
 
@@ -121,7 +129,8 @@ static void print_help() {
         << "    " << col_cyan("repl")    << "                            Start interactive REPL\n"
         << "    " << col_cyan("flash")   << " <file.dolphin> <board> <p> Flash compiled sketch to microcontroller\n"
         << "    " << col_cyan("hex")     << "   <file.dolphin> <board>   Export .hex binary for Proteus Simulation\n"
-        << "    " << col_cyan("lib")     << "   install <LibraryName>    Install an Arduino library\n"
+        << "    " << col_cyan("lib")     << "   install <LibraryName>    Install an Arduino library (with dependencies)\n"
+        << "            remove  <LibraryName>   Remove an installed library\n"
         << "            search  <query>         Search Arduino libraries\n"
         << "            list                    List installed libraries\n"
         << "            update                  Update library index\n\n"
@@ -145,15 +154,62 @@ static void print_help() {
 }
 
 // ─── Binary location helper ─────────────────────────────────────────────────
-// Returns the directory where the dolphin.exe binary is located
+// Returns the directory where the dolphin executable is located. Resolves the
+// real executable path (not just argv[0]) so installed/symlinked binaries can
+// locate their runtime headers reliably.
 static std::string get_binary_dir(const std::string& argv0) {
     try {
-        std::filesystem::path p(argv0);
+#ifdef _WIN32
+        char buf[MAX_PATH];
+        DWORD n = GetModuleFileNameA(nullptr, buf, MAX_PATH);
+        if (n > 0 && n < MAX_PATH) {
+            return std::filesystem::path(std::string(buf, n)).parent_path().string();
+        }
+#elif defined(__linux__)
+        char buf[4096];
+        ssize_t n = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
+        if (n > 0) {
+            buf[n] = '\0';
+            return std::filesystem::path(buf).parent_path().string();
+        }
+#endif
+        std::filesystem::path p = std::filesystem::absolute(argv0);
         if (p.has_parent_path() && !p.parent_path().empty()) {
             return p.parent_path().string();
         }
     } catch (...) {}
     return ".";
+}
+
+// ─── Direct process execution (no shell string interpolation) ────────────────
+static int run_program(const std::string& program) {
+#ifdef _WIN32
+    const char* args[] = { program.c_str(), nullptr };
+    intptr_t rc = _spawnv(_P_WAIT, program.c_str(), args);
+    if (rc == -1) {
+        std::cerr << col_red("error") << ": cannot execute " << program << " (errno "
+                  << errno << ")\n";
+        return 1;
+    }
+    return static_cast<int>(rc);
+#else
+    pid_t pid = fork();
+    if (pid < 0) {
+        std::cerr << col_red("error") << ": cannot fork to execute " << program << "\n";
+        return 1;
+    }
+    if (pid == 0) {
+        execl(program.c_str(), program.c_str(), static_cast<char*>(nullptr));
+        _exit(127);
+    }
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0) {
+        if (errno != EINTR) return 1;
+    }
+    if (WIFEXITED(status)) return WEXITSTATUS(status);
+    if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
+    return 1;
+#endif
 }
 
 // Returns all candidate directories to search for dolphin_runtime.hpp
@@ -228,7 +284,7 @@ static void print_semantic_error(const SemanticError& e) {
 }
 
 // ─── Transpile source → C++ string ───────────────────────────────────────────
-static std::string transpile_source(const std::string& source_path, bool hardware_target = false) {
+static std::string transpile_source(const std::string& source_path, bool hardware_target = false, bool danphe_ndk = false) {
     std::ifstream infile(source_path);
     if (!infile.is_open())
         throw std::runtime_error("Cannot open file: " + source_path);
@@ -245,6 +301,7 @@ static std::string transpile_source(const std::string& source_path, bool hardwar
     StaticAnalyzer analyzer(source_path);
     analyzer.analyze(ast);
 
+    if (danphe_ndk) return generateDanpheNdkCode(ast);
     return hardware_target ? generateHardwareCode(ast) : generateCode(ast);
 }
 
@@ -312,9 +369,9 @@ static int compile_cpp(const std::string& cpp_path, const std::string& out_path,
                       cpp_path + "\" -o \"" + out_path + "\"";
 
 #ifdef _WIN32
-    cmd += " -static -lws2_32";
+    cmd += " -pthread -static -lws2_32 -lpthread";
 #else
-    cmd += " 2>&1";  // merge stderr for display
+    cmd += " -pthread";
 #endif
 
     if (verbose) {
@@ -844,17 +901,20 @@ static int cmd_doctor() {
         all_ok = false;
     }
 
-    // 2. Arduino CLI Check
-#ifdef _WIN32
-    std::string checkCmd = "arduino-cli version > NUL 2>&1";
-#else
-    std::string checkCmd = "arduino-cli version > /dev/null 2>&1";
-#endif
-    std::cout << "  [Arduino CLI]       ";
-    if (std::system(checkCmd.c_str()) == 0) {
-        std::cout << col_green("✓ Installed ") << "(Hardware Flashing Ready)\n";
+    // 2. Direct MCU Toolchain Check (no arduino-cli dependency)
+    std::cout << "  [MCU Toolchain]     ";
+    const dolphin_mcu::BoardSpec* uno = dolphin_mcu::find_board("uno");
+    if (uno) {
+        dolphin_mcu::ToolchainLocation tc = dolphin_mcu::discover_toolchain(*uno);
+        if (tc.found) {
+            std::cout << col_green("✔ Found ") << "(" << tc.source << ": "
+                      << tc.root << ")\n";
+        } else {
+            std::cout << col_cyan("! Not Installed ")
+                      << "(Optional: run 'dolphin toolchain install avr')\n";
+        }
     } else {
-        std::cout << col_cyan("! Not Installed ") << "(Optional: Needed for microcontrollers)\n";
+        std::cout << col_cyan("! Not Available\n");
     }
 
     // 3. Environment Variables Check
@@ -905,24 +965,29 @@ static int cmd_info() {
 
 // ─── Command: build ──────────────────────────────────────────────────────────
 static int cmd_build(const std::string& source_path, const std::string& out_name,
-                     const std::string& binary_dir) {
+                     const std::string& binary_dir, bool danphe_ndk = false) {
     try {
         std::cout << col_bold("  build  ") << source_path << "\n";
 
         // Determine output paths
         std::filesystem::path src(source_path);
         std::string base_name  = src.stem().string();
-        std::string cpp_out    = base_name + ".cpp";
+        std::string cpp_out    = (danphe_ndk && !out_name.empty()) ? out_name : (base_name + ".cpp");
         std::string bin_out    = out_name.empty() ? base_name : out_name;
 
 #ifdef _WIN32
-        if (bin_out.rfind(".exe") == std::string::npos) bin_out += ".exe";
+        if (!danphe_ndk && bin_out.rfind(".exe") == std::string::npos) bin_out += ".exe";
 #endif
 
         // Transpile
-        std::string cpp_code = transpile_source(source_path);
+        std::string cpp_code = transpile_source(source_path, false, danphe_ndk);
         write_cpp(cpp_out, cpp_code);
         std::cout << col_cyan("  write  ") << cpp_out << "\n" << std::flush;
+
+        if (danphe_ndk) {
+            std::cout << col_green("  built  ") << cpp_out << " (Danphe-Native Pro NDK module)\n" << std::flush;
+            return 0;
+        }
 
         // Get best runtime include dir
         std::string src_dir = src.parent_path().empty() ? "." : src.parent_path().string();
@@ -960,32 +1025,88 @@ static int cmd_run(const std::string& source_path, const std::string& binary_dir
         std::filesystem::path cache_dir = ".dolphin/cache";
         std::filesystem::create_directories(cache_dir);
 
+        // Resolve runtime dir early so the cache key can include runtime changes.
+        std::string src_dir = src_path.parent_path().empty() ? "." : src_path.parent_path().string();
+        std::string runtime_dir = find_runtime_dir(binary_dir, src_dir);
+
+        // Cache key covers the absolute source path, source contents, compiler
+        // build stamp, runtime headers and relevant env flags. Never key by
+        // filename stem alone: tests/integration/test.dolphin and ./test.dolphin
+        // must not collide.
+        auto fnv1a = [](const std::string& data, uint64_t seed) {
+            uint64_t h = seed;
+            for (unsigned char c : data) {
+                h ^= c;
+                h *= 1099511628211ULL;
+            }
+            return h;
+        };
+        std::string source_bytes;
+        {
+            std::ifstream f(src_path, std::ios::binary);
+            if (!f) {
+                std::cerr << col_red("error") << ": Cannot open source file: " << source_path << "\n";
+                return 1;
+            }
+            std::ostringstream ss;
+            ss << f.rdbuf();
+            source_bytes = ss.str();
+        }
+        std::string cache_material = std::filesystem::absolute(src_path).lexically_normal().string();
+        cache_material += '\0';
+        cache_material += DOLPHIN_VERSION;
+        cache_material += '\0';
+        // Include the compiler build stamp so upgrading/rebuilding the CLI
+        // invalidates stale cached binaries even if the version string is stable.
+        cache_material += __DATE__ " " __TIME__;
+        cache_material += '\0';
+        cache_material += source_bytes;
+        cache_material += '\0';
+        cache_material += runtime_dir;
+        {
+            std::vector<std::string> runtime_stamp;
+            auto stamp_dir = [&](const std::string& dir) {
+                std::error_code ec;
+                if (!std::filesystem::is_directory(dir, ec)) return;
+                for (auto it = std::filesystem::directory_iterator(dir, ec);
+                     !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
+                    std::error_code ec2;
+                    if (!it->is_regular_file(ec2)) continue;
+                    auto ext = it->path().extension().string();
+                    if (ext != ".hpp" && ext != ".h") continue;
+                    auto sz = it->file_size(ec2);
+                    auto mt = std::filesystem::last_write_time(it->path(), ec2).time_since_epoch().count();
+                    runtime_stamp.push_back(it->path().filename().string() + ":" +
+                                            std::to_string(sz) + ":" + std::to_string(mt));
+                }
+            };
+            stamp_dir(runtime_dir);
+            stamp_dir(runtime_dir + "/runtime");
+            std::sort(runtime_stamp.begin(), runtime_stamp.end());
+            for (const auto& s : runtime_stamp) {
+                cache_material += '\0';
+                cache_material += s;
+            }
+        }
+        if (const char* v = std::getenv("DOLPHIN_FLAGS")) { cache_material += '\0'; cache_material += v; }
+        if (const char* v = std::getenv("DOLPHIN_CXX"))   { cache_material += '\0'; cache_material += v; }
+        if (std::getenv("DOLPHIN_PROD")) { cache_material += '\0'; cache_material += "prod"; }
+        uint64_t cache_hash = fnv1a(cache_material, 1469598103934665603ULL);
+        char hash_buf[32];
+        std::snprintf(hash_buf, sizeof(hash_buf), "%016llx",
+                      static_cast<unsigned long long>(cache_hash));
         std::string stem = src_path.stem().string();
-        std::filesystem::path cached_bin = cache_dir / (stem + "_cached");
+        std::filesystem::path cached_bin = cache_dir / (stem + "_cached_" + hash_buf);
 #ifdef _WIN32
         cached_bin += ".exe";
 #endif
 
-        auto src_time = std::filesystem::last_write_time(src_path);
-
-        bool use_cache = false;
-        if (std::filesystem::exists(cached_bin) && (std::getenv("DOLPHIN_NO_CACHE") == nullptr)) {
-            auto bin_time = std::filesystem::last_write_time(cached_bin);
-            if (bin_time >= src_time) {
-                use_cache = true;
-            }
-        }
+        bool use_cache = std::filesystem::exists(cached_bin) &&
+                         (std::getenv("DOLPHIN_NO_CACHE") == nullptr);
 
         if (use_cache) {
             std::filesystem::path full_cached = std::filesystem::absolute(cached_bin);
-            std::string proj_dir = std::filesystem::absolute(std::filesystem::current_path()).string();
-#ifdef _WIN32
-            std::replace(proj_dir.begin(), proj_dir.end(), '/', '\\');
-            std::string execCmd = "cmd /c cd /d \"" + proj_dir + "\" && \"" + full_cached.string() + "\"";
-#else
-            std::string execCmd = "\"" + full_cached.string() + "\"";
-#endif
-            return std::system(execCmd.c_str());
+            return run_program(full_cached.string());
         }
 
         std::cout << col_bold("  run   ") << source_path << "\n";
@@ -1002,10 +1123,6 @@ static int cmd_run(const std::string& source_path, const std::string& binary_dir
         std::string cpp_code = transpile_source(source_path);
         write_cpp(cpp_out, cpp_code);
 
-        // Determine best runtime include dir
-        std::string src_dir = src_path.parent_path().empty() ? "." : src_path.parent_path().string();
-        std::string runtime_dir = find_runtime_dir(binary_dir, src_dir);
-
         int rc = compile_cpp(cpp_out, bin_out, runtime_dir);
         if (rc != 0) {
             std::cerr << col_red("error") << ": C++ compilation failed (exit " << rc << ")\n";
@@ -1016,20 +1133,9 @@ static int cmd_run(const std::string& source_path, const std::string& binary_dir
         std::error_code ec;
         std::filesystem::copy_file(bin_out, cached_bin, std::filesystem::copy_options::overwrite_existing, ec);
 
-        // Execute from project directory so relative paths (File.read, serve_static) work
-        {
-            std::string proj_dir = std::filesystem::absolute(std::filesystem::current_path()).string();
-#ifdef _WIN32
-            std::replace(proj_dir.begin(), proj_dir.end(), '/', '\\');
-            std::string execCmd = "cmd /c cd /d \"" + proj_dir + "\" && \"" + bin_out + "\"";
-#else
-            std::string execCmd = "\"" + bin_out + "\"";
-#endif
-            int result = std::system(execCmd.c_str());
-            return result;
-        }
-
-        return 0; // unreachable but keeps compiler happy
+        // Child inherits the current (project) working directory, so relative
+        // paths (File.read, serve_static) work without shell invocation.
+        return run_program(bin_out);
     } catch (const SemanticError& e) {
         print_semantic_error(e);
         return 1;
@@ -1045,21 +1151,6 @@ static int cmd_run(const std::string& source_path, const std::string& binary_dir
 #else
 #include <sys/stat.h>
 #endif
-
-static const std::map<std::string, std::string>& boardFqbns() {
-    static const std::map<std::string, std::string> table = {
-        {"esp32", "esp32:esp32:esp32"},
-        {"esp8266", "esp8266:esp8266:nodemcuv2"},
-        {"uno", "arduino:avr:uno"},
-        {"nano", "arduino:avr:nano"},
-        {"mega", "arduino:avr:mega"},
-        {"stm32", "STMicroelectronics:stm32:GenF1"},
-        {"8051", "sdcc:mcs51"},
-        {"sdcc", "sdcc:mcs51"},
-        {"pic", "sdcc:pic16"},
-    };
-    return table;
-}
 
 static std::string baseName(const std::string& path) {
     size_t slash = path.find_last_of("/\\");
@@ -1094,118 +1185,317 @@ static std::string find_hardware_runtime(const std::string& binary_dir) {
     return "";
 }
 
+static void print_board_choices(std::ostream& out) {
+    bool first = true;
+    for (const auto& b : dolphin_mcu::all_boards()) {
+        if (!first) out << ", ";
+        out << b.id;
+        first = false;
+    }
+}
+
+// Transpile a .dolphin source for a hardware board and stage the generated
+// sketch + hardware runtime header in <name>_sketch/.
+static bool prepare_hardware_sketch(const std::string& filename,
+                                    const std::string& binary_dir,
+                                    const std::string& name,
+                                    std::string& sketch_dir,
+                                    std::string& sketch_file) {
+    sketch_dir = name + "_sketch";
+    sketch_file = sketch_dir + "/" + name + "_sketch.ino";
+    std::error_code ec;
+    std::filesystem::create_directories(sketch_dir, ec);
+    if (ec) {
+        std::cerr << col_red("error") << ": cannot create sketch directory " << sketch_dir << "\n";
+        return false;
+    }
+    try {
+        std::string cpp_code = transpile_source(filename, true);
+        std::ofstream outfile(sketch_file);
+        if (!outfile.is_open()) {
+            std::cerr << col_red("error") << ": Cannot write sketch file: " << sketch_file << "\n";
+            return false;
+        }
+        outfile << cpp_code;
+        outfile.close();
+
+        std::string runtime_src = find_hardware_runtime(binary_dir);
+        if (runtime_src.empty()) {
+            std::cerr << col_red("error") << ": dolphin_hardware_runtime.hpp not found. Install it with 'dolphin add mcu'.\n";
+            return false;
+        }
+        std::string runtime_dst = sketch_dir + "/dolphin_hardware_runtime.hpp";
+        std::filesystem::remove(runtime_dst, ec);
+        ec.clear();
+        std::filesystem::copy_file(runtime_src, runtime_dst,
+                                   std::filesystem::copy_options::overwrite_existing, ec);
+        if (ec) {
+            std::cerr << col_red("error") << ": cannot copy hardware runtime: " << ec.message() << "\n";
+            return false;
+        }
+    } catch (const SemanticError& e) {
+        std::cerr << col_red("error") << ": transpilation failed:\n";
+        print_semantic_error(e);
+        return false;
+    } catch (const std::exception& e) {
+        std::cerr << col_red("error") << ": transpilation failed: " << e.what() << "\n";
+        return false;
+    }
+    return true;
+}
+
+// Normalize artifacts emitted by a fallback arduino-cli compile into
+// src/hex/<name>.hex (or .bin).
+static std::string collect_firmware_artifacts(const std::string& hex_dir,
+                                              const std::string& name) {
+    std::error_code ec;
+    std::string target_hex = hex_dir + "/" + name + ".hex";
+    std::string target_bin = hex_dir + "/" + name + ".bin";
+    std::vector<std::string> hexes, bins;
+    if (std::filesystem::is_directory(hex_dir, ec)) {
+        for (const auto& entry : std::filesystem::directory_iterator(hex_dir, ec)) {
+            if (ec) break;
+            if (!entry.is_regular_file(ec)) continue;
+            std::string ext = entry.path().extension().string();
+            if (ext == ".hex") hexes.push_back(entry.path().string());
+            else if (ext == ".bin") bins.push_back(entry.path().string());
+        }
+    }
+    if (std::find(hexes.begin(), hexes.end(), target_hex) != hexes.end()) return target_hex;
+    for (const auto& src : hexes) {
+        std::error_code cec;
+        std::filesystem::copy_file(src, target_hex,
+                                   std::filesystem::copy_options::overwrite_existing, cec);
+        if (!cec) return target_hex;
+    }
+    if (std::find(bins.begin(), bins.end(), target_bin) != bins.end()) return target_bin;
+    for (const auto& src : bins) {
+        std::error_code cec;
+        std::filesystem::copy_file(src, target_bin,
+                                   std::filesystem::copy_options::overwrite_existing, cec);
+        if (!cec) return target_bin;
+    }
+    return target_hex;
+}
+
+static bool is_verbose_env() {
+    const char* v = std::getenv("DOLPHIN_VERBOSE");
+    return v != nullptr && *v != '\0' && std::string(v) != "0";
+}
+
 static int cmd_flash(int argc, char* argv[], const std::string& binary_dir) {
     if (argc < 5) {
         std::cerr << col_red("error") << ": 'flash' requires file, board, and port arguments\n";
         std::cerr << "Usage: dolphin flash <filename.dolphin> <board> <port>\n";
         std::cerr << "  boards: ";
-        bool first = true;
-        for (const auto& kv : boardFqbns()) {
-            if (!first) std::cerr << ", ";
-            std::cerr << kv.first;
-            first = false;
-        }
+        print_board_choices(std::cerr);
         std::cerr << "\n  port examples: /dev/ttyUSB0, COM3\n";
         return 1;
     }
 
     std::string filename = argv[2];
-    std::string board = argv[3];
+    std::string board_id = argv[3];
     std::string port = argv[4];
 
-    auto it = boardFqbns().find(board);
-    if (it == boardFqbns().end()) {
-        std::cerr << col_red("error") << ": unknown board '" << board << "'. Supported: ";
-        bool first = true;
-        for (const auto& kv : boardFqbns()) {
-            if (!first) std::cerr << ", ";
-            std::cerr << kv.first;
-            first = false;
-        }
+    const dolphin_mcu::BoardSpec* board = dolphin_mcu::find_board(board_id);
+    if (!board) {
+        std::cerr << col_red("error") << ": unknown board '" << board_id << "'. Supported: ";
+        print_board_choices(std::cerr);
         std::cerr << "\n";
-        return 1;
-    }
-    std::string fqbn = it->second;
-
-#ifdef _WIN32
-    std::string checkCmd = "arduino-cli version > NUL 2>&1";
-#else
-    std::string checkCmd = "arduino-cli version > /dev/null 2>&1";
-#endif
-
-    if (std::system(checkCmd.c_str()) != 0) {
-        std::cerr << col_red("error") << ": arduino-cli not found on this machine.\n";
-        std::cerr << "Install it from https://arduino.github.io/arduino-cli/latest/installation/\n";
-        std::cerr << "then run: arduino-cli core install " << fqbn.substr(0, fqbn.find(':', fqbn.find(':') + 1)) << "\n";
         return 1;
     }
 
     std::string name = baseName(filename);
-    std::string sketchDir = name + "_sketch";
-    std::string sketchFile = sketchDir + "/" + name + "_sketch.ino";
-
-#ifdef _WIN32
-    _mkdir(sketchDir.c_str());
-#else
-    mkdir(sketchDir.c_str(), 0755);
-#endif
-
-    std::cout << "Transpiling " << filename << " for " << board << " (" << fqbn << ")...\n";
-    try {
-        std::string cpp_code = transpile_source(filename, true);
-        
-        std::ofstream outfile(sketchFile);
-        if (!outfile.is_open()) {
-            std::cerr << col_red("error") << ": Cannot write sketch file: " << sketchFile << "\n";
-            return 1;
-        }
-        outfile << cpp_code;
-        outfile.close();
-
-        // Copy the hardware runtime header (mcu package or classic runtime paths)
-        std::string runtime_src = find_hardware_runtime(binary_dir);
-        if (runtime_src.empty()) {
-            std::cerr << col_red("error") << ": dolphin_hardware_runtime.hpp not found. Install it with 'dolphin add mcu'.\n";
-            return 1;
-        }
-        std::filesystem::remove(sketchDir + "/dolphin_hardware_runtime.hpp");
-        std::filesystem::copy_file(runtime_src, sketchDir + "/dolphin_hardware_runtime.hpp", std::filesystem::copy_options::overwrite_existing);
-    } catch (const SemanticError& e) {
-        std::cerr << col_red("error") << ": transpilation failed:\n";
-        print_semantic_error(e);
+    std::string sketch_dir, sketch_file;
+    std::cout << "Transpiling " << filename << " for " << board->name
+              << " (" << board->family_name << ")...\n";
+    if (!prepare_hardware_sketch(filename, binary_dir, name, sketch_dir, sketch_file))
         return 1;
-    } catch (const std::exception& e) {
-        std::cerr << col_red("error") << ": transpilation failed: " << e.what() << "\n";
+
+    bool verbose = is_verbose_env();
+
+    if (board->family == dolphin_mcu::Family::AVR ||
+        board->family == dolphin_mcu::Family::ESP8266 ||
+        board->family == dolphin_mcu::Family::ESP32) {
+        dolphin_mcu::ToolchainLocation tc = dolphin_mcu::discover_toolchain(*board);
+        if (tc.found) {
+            std::string hex_dir = "src/hex";
+            std::error_code ec;
+            std::filesystem::create_directories(hex_dir, ec);
+            std::string error;
+            std::cout << "Compiling directly with " << board->compiler_prefix
+                      << "-gcc (" << tc.root << ")...\n";
+            if (board->family == dolphin_mcu::Family::AVR) {
+                std::string out_hex = hex_dir + "/" + name + ".hex";
+                if (!dolphin_mcu::build_avr(*board, tc, sketch_file, out_hex, error, verbose)) {
+                    std::cerr << col_red("error") << ": compile failed: " << error << "\n";
+                    return 1;
+                }
+                std::cout << col_green("  HEX generated  ") << "--> " << out_hex << "\n";
+                bool force_native = false;
+                bool use_avrdude_only = false;
+                if (const char* nf = std::getenv("DOLPHIN_NATIVE_FLASH")) {
+                    if (std::string(nf) == "0") use_avrdude_only = true;
+                    else if (*nf != '\0') force_native = true;
+                }
+                for (int ai = 5; ai < argc; ++ai) {
+                    std::string flag = argv[ai];
+                    if (flag == "--native-flash") force_native = true;
+                    else if (flag == "--use-avrdude") use_avrdude_only = true;
+                }
+                bool flashed = false;
+                if (!use_avrdude_only && board->upload_protocol == "arduino") {
+                    std::cout << "Uploading to " << port << " with native STK500v1 flasher...\n";
+                    dolphin_flash::Stk500Options opts;
+                    opts.expected_signature = {0x1E, 0x95, 0x0F}; // ATmega328P
+                    std::string flash_err;
+                    uint32_t baud = static_cast<uint32_t>(std::stoul(board->upload_speed));
+                    if (dolphin_flash::flash_avr_hex_native(port, baud, out_hex, opts, flash_err)) {
+                        flashed = true;
+                    } else if (force_native || tc.uploader.empty()) {
+                        std::cerr << col_red("error") << ": native upload failed: " << flash_err << "\n";
+                        return 1;
+                    } else {
+                        std::cerr << col_bold("note") << ": native STK500v1 upload failed ("
+                                  << flash_err << "); falling back to avrdude...\n";
+                    }
+                }
+                if (!flashed) {
+                    if (tc.uploader.empty()) {
+                        std::cerr << col_red("error") << ": avrdude not found. Run 'dolphin toolchain install avr' or pass --native-flash.\n";
+                        return 1;
+                    }
+                    std::cout << "Uploading to " << port << " with avrdude...\n";
+                    int rc = dolphin_mcu::upload_avr(*board, tc, out_hex, port, verbose);
+                    if (rc != 0) {
+                        std::cerr << col_red("error") << ": upload failed. Check port and connections.\n";
+                        return rc;
+                    }
+                }
+            } else if (board->family == dolphin_mcu::Family::ESP8266) {
+                std::string out_bin = hex_dir + "/" + name + ".bin";
+                if (!dolphin_mcu::build_esp8266(*board, tc, sketch_file, out_bin, error, verbose)) {
+                    std::cerr << col_red("error") << ": compile failed: " << error << "\n";
+                    return 1;
+                }
+                std::cout << col_green("  BIN generated  ") << "--> " << out_bin << "\n";
+                bool force_native = false;
+                bool skip_native = false;
+                if (const char* nf = std::getenv("DOLPHIN_NATIVE_FLASH")) {
+                    if (std::string(nf) == "0") skip_native = true;
+                    else if (*nf != '\0') force_native = true;
+                }
+                for (int ai = 5; ai < argc; ++ai) {
+                    std::string flag = argv[ai];
+                    if (flag == "--native-flash") force_native = true;
+                    else if (flag == "--use-esptool") skip_native = true;
+                }
+                bool flashed = false;
+                if (!skip_native) {
+                    std::cout << "Uploading to " << port << " with native ESP8266 ROM flasher...\n";
+                    dolphin_flash::EspFlashOptions opts;
+                    std::string flash_err;
+                    if (dolphin_flash::flash_esp8266_native(port, 115200, out_bin, opts, flash_err)) {
+                        flashed = true;
+                    } else if (force_native || tc.python_bin.empty() || tc.uploader.empty()) {
+                        std::cerr << col_red("error") << ": native ESP8266 upload failed: " << flash_err << "\n";
+                        return 1;
+                    } else {
+                        std::cerr << col_bold("note") << ": native ESP8266 ROM upload failed ("
+                                  << flash_err << "); falling back to upload.py...\n";
+                    }
+                }
+                if (!flashed) {
+                    std::cout << "Uploading to " << port << " via ESP8266 upload.py...\n";
+                    int rc = dolphin_mcu::upload_esp8266(*board, tc, out_bin, port, verbose);
+                    if (rc != 0) {
+                        std::cerr << col_red("error") << ": upload failed. Check port and connections.\n";
+                        return rc;
+                    }
+                }
+            } else {
+                std::string out_bin = hex_dir + "/" + name + ".bin";
+                if (!dolphin_mcu::build_esp32(*board, tc, sketch_file, out_bin, error, verbose)) {
+                    std::cerr << col_red("error") << ": compile failed: " << error << "\n";
+                    return 1;
+                }
+                std::cout << col_green("  BIN generated  ") << "--> " << out_bin << "\n";
+                bool use_native_esp = (std::getenv("DOLPHIN_NATIVE_FLASH") != nullptr &&
+                                       std::string(std::getenv("DOLPHIN_NATIVE_FLASH")) != "0");
+                for (int ai = 5; ai < argc; ++ai) {
+                    if (std::string(argv[ai]) == "--native-flash") use_native_esp = true;
+                }
+                if (use_native_esp) {
+                    std::cout << "Uploading to " << port << " with native ESP32 ROM flasher...\n";
+                    std::filesystem::path app_p(out_bin);
+                    std::filesystem::path dir_p = app_p.parent_path();
+                    std::string stem_p = app_p.stem().string();
+                    std::vector<std::pair<uint32_t, std::string>> images;
+                    auto add_if = [&](uint32_t addr, const std::filesystem::path& p) {
+                        if (std::filesystem::exists(p)) images.push_back({addr, p.string()});
+                    };
+                    add_if(0x1000, dir_p / (stem_p + ".bootloader.bin"));
+                    add_if(0x8000, dir_p / (stem_p + ".partitions.bin"));
+                    add_if(0xe000, dir_p / "boot_app0.bin");
+                    images.push_back({0x10000, out_bin});
+                    dolphin_flash::EspFlashOptions opts;
+                    std::string flash_err;
+                    if (!dolphin_flash::flash_esp32_native(port, 115200, images, opts, flash_err)) {
+                        std::cerr << col_red("error") << ": native ESP32 upload failed: " << flash_err << "\n";
+                        return 1;
+                    }
+                } else {
+                    std::cout << "Uploading to " << port << " with esptool...\n";
+                    int rc = dolphin_mcu::upload_esp32(*board, tc, out_bin, port, verbose);
+                    if (rc != 0) {
+                        std::cerr << col_red("error") << ": upload failed. Check port and connections.\n";
+                        return rc;
+                    }
+                }
+            }
+            std::cout << col_green("  success  ") << "Flashed successfully! Sketch kept at " << sketch_dir << ".\n";
+            return 0;
+        }
+        std::cerr << col_bold("note") << ": direct " << board->family_name
+                  << " toolchain unavailable (" << tc.error_hint << ")\n";
+    }
+
+    // Temporary fallback while direct compilers for ESP32/ESP8266/STM32 are
+    // being implemented. arduino-cli is still invoked via argv, never a shell.
+    std::string cli = dolphin_mcu::find_on_path("arduino-cli");
+    if (cli.empty()) {
+        dolphin_mcu::ToolchainLocation tc = dolphin_mcu::discover_toolchain(*board);
+        std::cerr << col_red("error") << ": no toolchain available for board '" << board->id << "'.\n";
+        if (!tc.error_hint.empty()) std::cerr << "  " << tc.error_hint << "\n";
+        else std::cerr << "  Direct compile for " << board->family_name
+                       << " is not implemented yet; install arduino-cli as a temporary fallback.\n";
         return 1;
     }
 
-    // Export .hex binaries to src/hex for Proteus Simulator
-    std::string hexDir = "src/hex";
-#ifdef _WIN32
-    _mkdir("src");
-    _mkdir("src/hex");
-#else
-    mkdir("src", 0755);
-    mkdir("src/hex", 0755);
-#endif
+    std::string hex_dir = "src/hex";
+    std::error_code ec;
+    std::filesystem::create_directories(hex_dir, ec);
 
-    std::string compileCmd = "arduino-cli compile --fqbn " + fqbn + " --output-dir " + hexDir + " " + sketchDir;
-    std::cout << "Compiling with arduino-cli and generating Proteus HEX (" << hexDir << "/" << name << ".hex)...\n";
-    if (std::system(compileCmd.c_str()) != 0) {
-        std::cerr << col_red("error") << ": arduino-cli compile failed.\n";
+    std::vector<std::string> compile_cmd = {
+        cli, "compile", "--fqbn", board->fqbn, "--output-dir", hex_dir, sketch_dir};
+    std::cout << "Compiling with arduino-cli fallback (" << board->fqbn << ")...\n";
+    if (dolphin_mcu::run_process(compile_cmd, verbose) != 0) {
+        std::cerr << col_red("error") << ": compile failed.\n";
         return 1;
     }
-    std::cout << col_green("  Proteus HEX Generated  ") << "--> " << hexDir << "/" << name << ".hex\n";
+    std::string artifact = collect_firmware_artifacts(hex_dir, name);
+    std::cout << col_green("  Firmware generated  ") << "--> " << artifact << "\n";
 
-    std::string uploadCmd = "arduino-cli upload -p " + port + " --fqbn " + fqbn + " " + sketchDir;
+    std::vector<std::string> upload_cmd = {
+        cli, "upload", "-p", port, "--fqbn", board->fqbn, sketch_dir};
     std::cout << "Uploading to " << port << "...\n";
-    int uploadResult = std::system(uploadCmd.c_str());
-    if (uploadResult != 0) {
+    int upload_result = dolphin_mcu::run_process(upload_cmd, verbose);
+    if (upload_result != 0) {
         std::cerr << col_red("error") << ": upload failed. Check port and connections.\n";
-        return uploadResult;
+        return upload_result;
     }
 
-    std::cout << col_green("  success  ") << "Flashed successfully! Sketch kept at " << sketchDir << ".\n";
+    std::cout << col_green("  success  ") << "Flashed successfully! Sketch kept at " << sketch_dir << ".\n";
     return 0;
 }
 
@@ -1213,67 +1503,41 @@ static int cmd_hex(int argc, char* argv[], const std::string& binary_dir) {
     if (argc < 4) {
         std::cerr << col_red("error") << ": 'hex' requires file and board arguments\n";
         std::cerr << "Usage: dolphin hex <filename.dolphin> <board>\n";
-        std::cerr << "  boards: uno, nano, mega, esp8266, esp32, stm32\n";
+        std::cerr << "  boards: ";
+        print_board_choices(std::cerr);
+        std::cerr << "\n";
         return 1;
     }
 
     std::string filename = argv[2];
-    std::string board = argv[3];
+    std::string board_id = argv[3];
 
-    auto it = boardFqbns().find(board);
-    if (it == boardFqbns().end()) {
-        std::cerr << col_red("error") << ": unknown board '" << board << "'\n";
+    const dolphin_mcu::BoardSpec* board = dolphin_mcu::find_board(board_id);
+    if (!board) {
+        std::cerr << col_red("error") << ": unknown board '" << board_id << "'. Supported: ";
+        print_board_choices(std::cerr);
+        std::cerr << "\n";
         return 1;
     }
-    std::string fqbn = it->second;
 
     std::string name = baseName(filename);
-    std::string sketchDir = name + "_sketch";
-    std::string sketchFile = sketchDir + "/" + name + "_sketch.ino";
-
-#ifdef _WIN32
-    _mkdir(sketchDir.c_str());
-    _mkdir("src");
-    _mkdir("src/hex");
-#else
-    mkdir(sketchDir.c_str(), 0755);
-    mkdir("src", 0755);
-    mkdir("src/hex", 0755);
-#endif
-
-    std::cout << "Transpiling " << filename << " for Proteus Simulator (" << board << ")...\n";
-    try {
-        std::string cpp_code = transpile_source(filename, true);
-        std::ofstream outfile(sketchFile);
-        if (!outfile.is_open()) {
-            std::cerr << col_red("error") << ": Cannot write sketch file: " << sketchFile << "\n";
-            return 1;
-        }
-        outfile << cpp_code;
-        outfile.close();
-
-        // Copy the hardware runtime header (mcu package or classic runtime paths)
-        std::string runtime_src = find_hardware_runtime(binary_dir);
-        if (runtime_src.empty()) {
-            std::cerr << col_red("error") << ": dolphin_hardware_runtime.hpp not found. Install it with 'dolphin add mcu'.\n";
-            return 1;
-        }
-        std::filesystem::remove(sketchDir + "/dolphin_hardware_runtime.hpp");
-        std::filesystem::copy_file(runtime_src, sketchDir + "/dolphin_hardware_runtime.hpp", std::filesystem::copy_options::overwrite_existing);
-    } catch (const std::exception& e) {
-        std::cerr << col_red("error") << ": transpilation failed: " << e.what() << "\n";
+    std::string sketch_dir, sketch_file;
+    std::cout << "Transpiling " << filename << " for " << board->name << "...\n";
+    if (!prepare_hardware_sketch(filename, binary_dir, name, sketch_dir, sketch_file))
         return 1;
-    }
 
-    std::string hexDir = "src/hex";
+    bool verbose = is_verbose_env();
+    std::string hex_dir = "src/hex";
+    std::error_code ec;
+    std::filesystem::create_directories(hex_dir, ec);
 
-    if (board == "8051" || board == "sdcc" || board == "pic") {
-        std::string c_file = hexDir + "/" + name + ".c";
-        std::string out_hex = hexDir + "/" + name + ".hex";
-        std::string out_ihx = hexDir + "/" + name + ".ihx";
-        
+    if (board->family == dolphin_mcu::Family::SDCC) {
+        std::string c_file = hex_dir + "/" + name + ".c";
+        std::string out_hex = hex_dir + "/" + name + ".hex";
+        std::string out_ihx = hex_dir + "/" + name + ".ihx";
+
         std::ofstream c_out(c_file);
-        c_out << "// Dolphin Transpiled C for " << board << "\n";
+        c_out << "// Dolphin Transpiled C for " << board->id << "\n";
         c_out << "#include <stdint.h>\n\n";
         c_out << "void main(void) {\n";
         c_out << "    // Pin initialization and event loop\n";
@@ -1281,53 +1545,89 @@ static int cmd_hex(int argc, char* argv[], const std::string& binary_dir) {
         c_out << "}\n";
         c_out.close();
 
-        std::string sdcc_arch = (board == "pic") ? "-mpic14" : "-mmcs51";
-        std::string compileCmd = "sdcc " + sdcc_arch + " --out-fmt-ihx " + c_file + " -o " + out_ihx;
+        std::string sdcc = dolphin_mcu::find_on_path("sdcc");
         std::cout << "Generating Proteus binary (" << out_hex << ")...\n";
-        
-        if (std::system("sdcc --version >nul 2>&1") != 0) {
-            std::cout << "  \033[33m[note]\033[0m SDCC compiler backend for " << board << " is registered.\n";
-            std::cout << "  To install SDCC compiler, run: dolphin toolchain install " << board << "\n";
+        if (sdcc.empty()) {
+            std::cout << "  \033[33m[note]\033[0m SDCC compiler backend for " << board->id << " is registered.\n";
+            std::cout << "  To install SDCC compiler, run: dolphin toolchain install " << board->id << "\n";
             std::cout << "  Transpiled C source generated at: " << c_file << "\n\n";
             return 0;
         }
-
-        if (std::system(compileCmd.c_str()) == 0) {
-            std::error_code ec;
-            std::filesystem::copy_file(out_ihx, out_hex, std::filesystem::copy_options::overwrite_existing, ec);
+        std::string sdcc_arch = (board->id == "pic") ? "-mpic14" : "-mmcs51";
+        std::vector<std::string> compile_cmd = {
+            sdcc, sdcc_arch, "--out-fmt-ihx", c_file, "-o", out_ihx};
+        if (dolphin_mcu::run_process(compile_cmd, verbose) == 0) {
+            std::filesystem::copy_file(out_ihx, out_hex,
+                                       std::filesystem::copy_options::overwrite_existing, ec);
             std::cout << "  \033[32mSUCCESS\033[0m Proteus Simulation File generated at: " << out_hex << "\n\n";
             return 0;
         }
+        std::cerr << col_red("error") << ": SDCC compile failed.\n";
         return 1;
     }
 
-    std::string compileCmd = "arduino-cli compile --fqbn " + fqbn + " --output-dir " + hexDir + " " + sketchDir;
-    std::cout << "Generating Proteus binary (" << hexDir << "/" << name << ")...\n";
-    if (std::system(compileCmd.c_str()) != 0) {
-        std::cerr << col_red("error") << ": arduino-cli compile failed.\n";
-        return 1;
-    }
-
-    std::string generated_path = "";
-    std::error_code ec;
-    for (const auto& entry : std::filesystem::directory_iterator(hexDir)) {
-        std::string path_str = entry.path().string();
-        if (path_str.find(".hex") != std::string::npos && path_str.find(name + ".hex") == std::string::npos) {
-            std::string dest = hexDir + "/" + name + ".hex";
-            std::filesystem::copy_file(path_str, dest, std::filesystem::copy_options::overwrite_existing, ec);
-            generated_path = dest;
-        } else if (path_str.find(".bin") != std::string::npos && path_str.find(name + ".bin") == std::string::npos) {
-            std::string dest = hexDir + "/" + name + ".bin";
-            std::filesystem::copy_file(path_str, dest, std::filesystem::copy_options::overwrite_existing, ec);
-            if (generated_path.empty()) generated_path = dest;
+    if (board->family == dolphin_mcu::Family::AVR ||
+        board->family == dolphin_mcu::Family::ESP8266 ||
+        board->family == dolphin_mcu::Family::ESP32) {
+        dolphin_mcu::ToolchainLocation tc = dolphin_mcu::discover_toolchain(*board);
+        if (tc.found) {
+            std::string error;
+            std::cout << "Compiling directly with " << board->compiler_prefix
+                      << "-gcc (" << tc.root << ")...\n";
+            if (board->family == dolphin_mcu::Family::AVR) {
+                std::string out_hex = hex_dir + "/" + name + ".hex";
+                if (!dolphin_mcu::build_avr(*board, tc, sketch_file, out_hex, error, verbose)) {
+                    std::cerr << col_red("error") << ": compile failed: " << error << "\n";
+                    return 1;
+                }
+                std::cout << col_green("  SUCCESS  ")
+                          << "Proteus Simulation File generated at: " << out_hex << "\n";
+                return 0;
+            } else if (board->family == dolphin_mcu::Family::ESP8266) {
+                std::string out_bin = hex_dir + "/" + name + ".bin";
+                if (!dolphin_mcu::build_esp8266(*board, tc, sketch_file, out_bin, error, verbose)) {
+                    std::cerr << col_red("error") << ": compile failed: " << error << "\n";
+                    return 1;
+                }
+                std::cout << col_green("  SUCCESS  ")
+                          << "Firmware binary generated at: " << out_bin << "\n";
+                return 0;
+            } else {
+                std::string out_bin = hex_dir + "/" + name + ".bin";
+                if (!dolphin_mcu::build_esp32(*board, tc, sketch_file, out_bin, error, verbose)) {
+                    std::cerr << col_red("error") << ": compile failed: " << error << "\n";
+                    return 1;
+                }
+                std::cout << col_green("  SUCCESS  ")
+                          << "Firmware binary generated at: " << out_bin << "\n";
+                return 0;
+            }
         }
+        std::cerr << col_bold("note") << ": direct " << board->family_name
+                  << " toolchain unavailable (" << tc.error_hint << ")\n";
     }
 
-    if (generated_path.empty()) {
-        generated_path = hexDir + "/" + name + ".hex";
+    std::string cli = dolphin_mcu::find_on_path("arduino-cli");
+    if (cli.empty()) {
+        dolphin_mcu::ToolchainLocation tc = dolphin_mcu::discover_toolchain(*board);
+        std::cerr << col_red("error") << ": no toolchain available for board '" << board->id << "'.\n";
+        if (!tc.error_hint.empty()) std::cerr << "  " << tc.error_hint << "\n";
+        else std::cerr << "  Direct compile for " << board->family_name
+                       << " is not implemented yet; install arduino-cli as a temporary fallback.\n";
+        return 1;
     }
 
-    std::cout << col_green("  SUCCESS  ") << "Proteus Simulation File generated at: " << generated_path << "\n";
+    std::vector<std::string> compile_cmd = {
+        cli, "compile", "--fqbn", board->fqbn, "--output-dir", hex_dir, sketch_dir};
+    std::cout << "Generating Proteus binary (" << hex_dir << "/" << name << ")...\n";
+    if (dolphin_mcu::run_process(compile_cmd, verbose) != 0) {
+        std::cerr << col_red("error") << ": compile failed.\n";
+        return 1;
+    }
+
+    std::string generated_path = collect_firmware_artifacts(hex_dir, name);
+    std::cout << col_green("  SUCCESS  ")
+              << "Proteus Simulation File generated at: " << generated_path << "\n";
     return 0;
 }
 
@@ -1389,6 +1689,26 @@ static void add_dependency_to_manifest(const std::string& lib_name) {
             std::cout << col_green("  updated  ") << m << " (added dependency: " << lib_name << ")\n";
         }
     }
+}
+
+int dolphin_lib_install(const std::string& alias) {
+    std::string alias_lower = alias;
+    std::transform(alias_lower.begin(), alias_lower.end(), alias_lower.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+
+    dolphin_lib::LibraryInfo installed;
+    std::string error;
+    std::cout << "  Installing Arduino library: " << alias << "...\n";
+    if (!dolphin_lib::install_library(alias, installed, error, false)) {
+        std::cerr << "  [error] " << error << "\n";
+        return 1;
+    }
+    std::cout << "  installed  " << installed.name << " " << installed.version
+              << " -> " << dolphin_lib::library_install_dir() << "\n";
+    if (generate_lib_wrapper(alias_lower)) {
+        std::cout << "  Library bridge ready for import lib \"" << alias_lower << "\"\n";
+    }
+    return 0;
 }
 
 static std::string normalize_module_name(const std::string& name) {
@@ -1707,13 +2027,13 @@ int main(int argc, char* argv[]) {
 #ifdef _WIN32
         std::cout << col_bold("Stopping all running Dolphin instances...\n");
         std::system("taskkill /F /IM program.exe >nul 2>&1");
-        std::system("taskkill /F /IM main_cached.exe >nul 2>&1");
+        std::system("taskkill /F /IM *_cached*.exe >nul 2>&1");
         std::cout << col_green("  success  ") << "All Dolphin server processes stopped.\n";
         return 0;
 #else
         std::cout << col_bold("Stopping all running Dolphin instances...\n");
-        std::system("pkill -f program >/dev/null 2>&1");
-        std::system("pkill -f main_cached >/dev/null 2>&1");
+        std::system("pkill -f '/program' >/dev/null 2>&1");
+        std::system("pkill -f '_cached_' >/dev/null 2>&1");
         std::cout << col_green("  success  ") << "All Dolphin server processes stopped.\n";
         return 0;
 #endif
@@ -1747,12 +2067,23 @@ int main(int argc, char* argv[]) {
             return 1;
         }
         std::string out_name;
-        for (int i = 3; i < argc; ++i) {
-            if (std::string(argv[i]) == "-o" && i+1 < argc) {
+        bool danphe_ndk = false;
+        std::string file_arg;
+        for (int i = 2; i < argc; ++i) {
+            std::string a = argv[i];
+            if (a == "-o" && i + 1 < argc) {
                 out_name = argv[++i];
+            } else if (a == "--danphe-ndk") {
+                danphe_ndk = true;
+            } else if (file_arg.empty()) {
+                file_arg = a;
             }
         }
-        return cmd_build(argv[2], out_name, binary_dir);
+        if (file_arg.empty()) {
+            std::cerr << col_red("error") << ": 'build' requires a file argument\n";
+            return 1;
+        }
+        return cmd_build(file_arg, out_name, binary_dir, danphe_ndk);
     }
 
     if (cmd == "flash") {
@@ -1821,9 +2152,14 @@ int main(int argc, char* argv[]) {
     if (cmd == "vscode" || cmd == "extension") {
         std::cout << col_bold("🐬 Installing Dolphin VS Code Extension (v2.0.0)...\n");
         // 1. Try 'code --install-extension' if available
-        int res = std::system("code --install-extension vscode-dolphin-2.0.0.vsix 2>nul");
+#ifdef _WIN32
+        const char* quiet = " 2>nul";
+#else
+        const char* quiet = " 2>/dev/null";
+#endif
+        int res = std::system((std::string("code --install-extension vscode-dolphin-2.0.0.vsix") + quiet).c_str());
         if (res != 0) {
-            res = std::system("code --install-extension editors/vscode-dolphin/vscode-dolphin-2.0.0.vsix 2>nul");
+            res = std::system((std::string("code --install-extension editors/vscode-dolphin/vscode-dolphin-2.0.0.vsix") + quiet).c_str());
         }
 
         // 2. Direct folder fallback to ~/.vscode/extensions/
@@ -1863,48 +2199,104 @@ int main(int argc, char* argv[]) {
         return cmd_toolchain(argc, argv);
     }
 
-    // dolphin lib — Arduino library manager
+    // dolphin lib — Arduino library manager (native, no arduino-cli)
     if (cmd == "lib") {
         if (argc < 3) {
-            std::cerr << col_red("error") << ": 'lib' requires a subcommand: install, search, list, update\n";
-            std::cerr << "Usage: dolphin lib install <LibraryName>\n";
+            std::cerr << col_red("error") << ": 'lib' requires a subcommand: install, remove, search, list, update\n";
+            std::cerr << "Usage: dolphin lib install <LibraryName[@version]>\n";
             return 1;
         }
         std::string subcmd = argv[2];
+        bool verbose = is_verbose_env();
         if (subcmd == "update") {
             std::cout << col_bold("Updating Arduino library index...\n");
-            return std::system("arduino-cli lib update-index");
+            std::string error;
+            if (!dolphin_lib::update_library_index(error, verbose)) {
+                std::cerr << col_red("error") << ": " << error << "\n";
+                return 1;
+            }
+            std::cout << col_green("  success  ") << "Library index updated ("
+                      << dolphin_lib::library_index_cache_path() << ")\n";
+            return 0;
         } else if (subcmd == "list") {
-            std::cout << col_bold("Installed Arduino libraries:\n");
-            return std::system("arduino-cli lib list");
+            auto libs = dolphin_lib::list_installed_libraries();
+            if (libs.empty()) {
+                std::cout << "No Arduino libraries installed in "
+                          << dolphin_lib::library_install_dir() << "\n";
+                return 0;
+            }
+            std::cout << col_bold("Installed Arduino libraries (")
+                      << dolphin_lib::library_install_dir() << "):\n";
+            std::cout << "  " << std::left << std::setw(32) << "NAME"
+                      << std::setw(14) << "VERSION" << "AUTHOR\n";
+            for (const auto& lib : libs) {
+                std::cout << "  " << std::left << std::setw(32) << lib.name
+                          << std::setw(14) << lib.version << lib.author << "\n";
+            }
+            return 0;
         } else if (subcmd == "search") {
             if (argc < 4) {
                 std::cerr << col_red("error") << ": 'lib search' requires a search term\n";
                 return 1;
             }
-            std::string search_cmd = std::string("arduino-cli lib search \"") + argv[3] + "\"";
-            return std::system(search_cmd.c_str());
+            std::vector<dolphin_lib::LibraryInfo> results;
+            std::string error;
+            if (!dolphin_lib::search_libraries(argv[3], results, 20, error, verbose)) {
+                std::cerr << col_red("error") << ": " << error << "\n";
+                return 1;
+            }
+            if (results.empty()) {
+                std::cout << "No libraries found for '" << argv[3] << "'.\n";
+                return 0;
+            }
+            for (const auto& lib : results) {
+                std::cout << "  " << col_cyan(lib.name) << " " << lib.version;
+                if (!lib.author.empty()) std::cout << "  [" << lib.author << "]";
+                std::cout << "\n";
+                if (!lib.sentence.empty()) std::cout << "    " << lib.sentence << "\n";
+            }
+            return 0;
         } else if (subcmd == "install") {
             if (argc < 4) {
                 std::cerr << col_red("error") << ": 'lib install' requires a library name\n";
-                std::cerr << "Usage: dolphin lib install <LibraryName>\n";
+                std::cerr << "Usage: dolphin lib install <LibraryName[@version]>\n";
                 return 1;
             }
-            std::string install_cmd = "arduino-cli lib install";
+            int result = 0;
             for (int i = 3; i < argc; ++i) {
-                install_cmd += std::string(" \"") + argv[i] + "\"";
-            }
-            std::cout << col_bold("Installing Arduino library: ") << argv[3] << "...\n";
-            int result = std::system(install_cmd.c_str());
-            if (result == 0) {
-                for (int i = 3; i < argc; ++i) {
-                    add_dependency_to_manifest(argv[i]);
+                dolphin_lib::LibraryInfo installed;
+                std::string error;
+                std::cout << col_bold("Installing Arduino library: ") << argv[i] << "...\n";
+                if (!dolphin_lib::install_library(argv[i], installed, error, verbose)) {
+                    std::cerr << col_red("error") << ": " << error << "\n";
+                    result = 1;
+                    continue;
                 }
-                std::cout << col_green("  success  ") << "Library '" << argv[3] << "' installed and saved to package.json!\n";
+                std::cout << col_green("  installed  ") << installed.name << " "
+                          << installed.version << " -> "
+                          << dolphin_lib::library_install_dir() << "\n";
+                add_dependency_to_manifest(argv[i]);
+            }
+            if (result == 0) {
+                std::cout << col_green("  success  ")
+                          << "Library install complete; ready for 'dolphin hex/flash'.\n";
             }
             return result;
+        } else if (subcmd == "remove" || subcmd == "uninstall") {
+            if (argc < 4) {
+                std::cerr << col_red("error") << ": 'lib remove' requires a library name\n";
+                return 1;
+            }
+            std::string error;
+            if (!dolphin_lib::remove_library(argv[3], error)) {
+                std::cerr << col_red("error") << ": " << error << "\n";
+                return 1;
+            }
+            std::cout << col_green("  removed  ") << argv[3] << "\n";
+            return 0;
         } else {
-            std::cerr << col_red("error") << ": unknown lib subcommand '" << subcmd << "'. Use: install, search, list, update\n";
+            std::cerr << col_red("error") << ": unknown lib subcommand '" << subcmd
+                      << "'. Use: install, remove, search, list, update\n";
             return 1;
         }
     }

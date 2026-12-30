@@ -281,8 +281,16 @@ public:
     var() : type(TYPE_NULL) {}
     var(bool v) : type(TYPE_BOOL), bool_val(v) {}
     var(int v) : type(TYPE_INT), int_val(v) {}
+    var(short v) : type(TYPE_INT), int_val(v) {}
+    var(unsigned short v) : type(TYPE_INT), int_val(v) {}
+    var(unsigned int v) : type(TYPE_INT), int_val(v) {}
+    var(unsigned long v) : type(TYPE_INT), int_val(static_cast<long long>(v)) {}
+    var(signed char v) : type(TYPE_INT), int_val(v) {}
+    var(unsigned char v) : type(TYPE_INT), int_val(v) {}
+    var(char v) : type(TYPE_INT), int_val(static_cast<unsigned char>(v)) {}
     var(long v) : type(TYPE_INT), int_val(v) {}
     var(long long v) : type(TYPE_INT), int_val(v) {}
+    var(float v) : type(TYPE_DOUBLE), double_val(v) {}
     var(double v) : type(TYPE_DOUBLE), double_val(v) {}
     var(const char* v) : type(TYPE_STRING), string_val(v) {}
     var(const std::string& v) : type(TYPE_STRING), string_val(v) {}
@@ -819,11 +827,15 @@ inline var input(const std::string& prompt = "") {
 // keywords `INPUT`/`OUTPUT` to `PIN_INPUT`/`PIN_OUTPUT` (this file's enum
 // below), while `HIGH`/`LOW` pass through untouched and resolve to
 // Arduino.h's macros at hardware-compile time.
-enum PinMode { PIN_INPUT, PIN_OUTPUT };
-#define DOLPHIN_INPUT   PIN_INPUT
-#define DOLPHIN_OUTPUT  PIN_OUTPUT
-#define DOLPHIN_HIGH    HIGH
-#define DOLPHIN_LOW     LOW
+enum PinMode { PIN_INPUT, PIN_OUTPUT, PIN_INPUT_PULLUP };
+// Stable Dolphin-level constants (matching the PC simulation 0/1/2). They are
+// plain ints rather than macros so they cannot collide with Arduino.h's
+// INPUT/OUTPUT/HIGH/LOW macros, and map to the board API inside the wrappers.
+static const int DOLPHIN_INPUT        = 0;
+static const int DOLPHIN_OUTPUT       = 1;
+static const int DOLPHIN_INPUT_PULLUP = 2;
+static const int DOLPHIN_HIGH         = 1;
+static const int DOLPHIN_LOW          = 0;
 
 class Pin;
 
@@ -835,57 +847,95 @@ inline bool dolphin_is_true(const var& v) { return v.toBool(); }
 
 class Pin {
 private:
-    int pin_num;
-    PinMode mode;
-    bool state = false;
-    std::vector<var> listeners;
+    // Pin copies must share the same physical pin state and listeners when
+    // captured by value in Dolphin event callbacks.
+    struct State {
+        int pin_num = -1;
+        PinMode mode = PIN_INPUT;
+        bool level = false;
+        std::vector<var> listeners;
+    };
+    std::shared_ptr<State> st;
+
+    void trigger(var value) {
+        if (!st) return;
+        auto listeners = st->listeners;
+        std::vector<var> args;
+        args.push_back(value);
+        for (auto& cb : listeners) cb(args);
+    }
 
 public:
 
-    Pin() : pin_num(-1), mode(PIN_INPUT) {}
-    Pin(int p, PinMode m) : pin_num(p), mode(m) {
-        pinMode(pin_num, m == PIN_OUTPUT ? OUTPUT : INPUT);
-        if (m == PIN_INPUT) state = digitalRead(pin_num) == HIGH;
+    static PinMode fromInt(int m) {
+        if (m == DOLPHIN_OUTPUT) return PIN_OUTPUT;
+        if (m == DOLPHIN_INPUT_PULLUP) return PIN_INPUT_PULLUP;
+        return PIN_INPUT;
     }
-    Pin(const var& p, PinMode m) : pin_num(p.toInt()), mode(m) {
-        pinMode(pin_num, m == PIN_OUTPUT ? OUTPUT : INPUT);
-        if (m == PIN_INPUT) state = digitalRead(pin_num) == HIGH;
+
+    static void applyMode(int pin_num, PinMode m) {
+        if (m == PIN_OUTPUT) pinMode(pin_num, OUTPUT);
+        else if (m == PIN_INPUT_PULLUP) pinMode(pin_num, INPUT_PULLUP);
+        else pinMode(pin_num, INPUT);
     }
-    Pin(const std::vector<var>& args) {
-        pin_num = args.size() > 0 ? args[0].toInt() : -1;
-        mode = args.size() > 1 ? (PinMode)args[1].toInt() : PIN_INPUT;
-        pinMode(pin_num, mode == PIN_OUTPUT ? OUTPUT : INPUT);
-        if (mode == PIN_INPUT) state = digitalRead(pin_num) == HIGH;
+
+    Pin() : st(std::make_shared<State>()) {}
+    Pin(int p, PinMode m) : st(std::make_shared<State>()) {
+        st->pin_num = p;
+        st->mode = m;
+        applyMode(st->pin_num, m);
+        if (m != PIN_OUTPUT) st->level = digitalRead(st->pin_num) == HIGH;
+    }
+    Pin(const var& p, PinMode m) : st(std::make_shared<State>()) {
+        st->pin_num = p.toInt();
+        st->mode = m;
+        applyMode(st->pin_num, m);
+        if (m != PIN_OUTPUT) st->level = digitalRead(st->pin_num) == HIGH;
+    }
+    Pin(int p, int m) : Pin(p, fromInt(m)) {}
+    Pin(const var& p, int m) : Pin(p, fromInt(m)) {}
+    Pin(const std::vector<var>& args) : st(std::make_shared<State>()) {
+        st->pin_num = args.size() > 0 ? args[0].toInt() : -1;
+        st->mode = args.size() > 1 ? (PinMode)args[1].toInt() : PIN_INPUT;
+        applyMode(st->pin_num, st->mode);
+        if (st->mode != PIN_OUTPUT) st->level = digitalRead(st->pin_num) == HIGH;
     }
 
     void write(const var& s) {
-        state = s.toBool();
-        if (mode == PIN_OUTPUT) digitalWrite(pin_num, state ? HIGH : LOW);
-        trigger(var(state));
+        if (!st) return;
+        st->level = s.toBool();
+        if (st->mode == PIN_OUTPUT) digitalWrite(st->pin_num, st->level ? HIGH : LOW);
+        trigger(var(st->level));
     }
 
     var read() const {
-        if (mode == PIN_INPUT) return var(digitalRead(pin_num) == HIGH);
-        return var(state);
+        if (!st) return var(false);
+        if (st->mode != PIN_OUTPUT) return var(digitalRead(st->pin_num) == HIGH);
+        return var(st->level);
     }
 
     void on(const var& event, const var& callback) {
-        if (event.toString() == "change") {
-            listeners.push_back(callback);
+        if (st && event.toString() == "change") {
+            st->listeners.push_back(callback);
             DolphinRuntime::pollRegistry().push_back(this);
         }
     }
 
     var operator[](const std::string& key) {
+        auto state = st;
         if (key == "write") {
-            return var([this](const std::vector<var>& args) -> var {
-                if (args.size() > 0) this->write(args[0]);
+            return var([state](const std::vector<var>& args) -> var {
+                if (state && args.size() > 0) {
+                    Pin copy; copy.st = state; copy.write(args[0]);
+                }
                 return var();
             });
         }
         if (key == "read") {
-            return var([this](const std::vector<var>& args) -> var {
-                return this->read();
+            return var([state](const std::vector<var>& args) -> var {
+                if (!state) return var(false);
+                if (state->mode != PIN_OUTPUT) return var(digitalRead(state->pin_num) == HIGH);
+                return var(state->level);
             });
         }
         return var();
@@ -895,23 +945,50 @@ public:
     // input-pin `.on("change", ...)` listeners fire on real hardware,
     // since there is no PC-style manual event trigger on a board.
     void poll() {
-        if (mode != PIN_INPUT) return;
-        bool current = digitalRead(pin_num) == HIGH;
-        if (current != state) {
-            state = current;
-            trigger(var(state));
+        if (!st || st->mode == PIN_OUTPUT) return;
+        bool current = digitalRead(st->pin_num) == HIGH;
+        if (current != st->level) {
+            st->level = current;
+            trigger(var(st->level));
         }
-    }
-
-private:
-    void trigger(var value) {
-        std::vector<var> args;
-        args.push_back(value);
-        for (auto& cb : listeners) cb(args);
     }
 };
 
 using pin = Pin;
+
+// GPIO.* namespace used by Dolphin hardware sketches (`GPIO.mode(...)`,
+// `GPIO.write(...)`, `GPIO.analogRead(...)`, ...). Mirrors the PC
+// simulation GPIONamespace but drives the real Arduino GPIO functions.
+struct DolphinGPIORuntime {
+    var mode(const var& pv, const var& mode_val) {
+        int p = (int)pv.toInt();
+        int m = (int)mode_val.toInt();
+        if (m == DOLPHIN_OUTPUT) pinMode(p, OUTPUT);
+        else if (m == DOLPHIN_INPUT_PULLUP) pinMode(p, INPUT_PULLUP);
+        else pinMode(p, INPUT);
+        return var(true);
+    }
+    var write(const var& pv, const var& value) {
+        int p = (int)pv.toInt();
+        digitalWrite(p, value.toBool() ? HIGH : LOW);
+        return var(true);
+    }
+    var read(const var& pv) {
+        int p = (int)pv.toInt();
+        int level = digitalRead(p);
+        return var((long long)level);
+    }
+    var analogRead(const var& pv) {
+        int p = (int)pv.toInt();
+        int reading = ::analogRead(p);
+        return var((long long)reading);
+    }
+    var analogWrite(const var& pv, const var& value) {
+        int p = (int)pv.toInt();
+        ::analogWrite(p, (int)value.toInt());
+        return var(true);
+    }
+} DolphinGPIO;
 
 namespace DolphinRuntime {
     inline std::vector<Pin*>& pollRegistry() {

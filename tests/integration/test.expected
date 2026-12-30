@@ -8,5 +8,7 @@ Hello, Developer!
 Starting Pin simulation...
 Simulating button press:
 Button pressed -> turning LED ON
+LED state changed to: true
 Simulating button release:
 Button released -> turning LED OFF
+LED state changed to: false

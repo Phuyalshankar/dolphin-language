@@ -27,6 +27,21 @@ jobs:
       - name: Run test suite
         run: python3 tests/run_tests.py
 
+      - name: Danphe NDK C++ ABI harness
+        run: |
+          g++ -std=c++17 -O2 -pthread -I. tests/test_danphe_ndk_harness.cpp tests/test_danphe_ndk_generated.cpp -o tests/test_danphe_ndk_harness -lpthread
+          ./tests/test_danphe_ndk_harness
+
+      - name: MCU toolchain registry tests
+        run: |
+          g++ -std=c++17 -O2 -pthread -I src/cli tests/test_mcu_toolchain.cpp src/cli/mcu_toolchain.cpp src/cli/library_manager.cpp -o tests/test_mcu_toolchain -lpthread
+          ./tests/test_mcu_toolchain
+
+      - name: Native flasher protocol tests
+        run: |
+          g++ -std=c++17 -O2 -pthread -I src/cli tests/test_native_flasher.cpp src/cli/native_flasher.cpp -o tests/test_native_flasher -lpthread
+          ./tests/test_native_flasher
+
       - name: Smoke test
         run: |
           echo 'print("CI OK")' > /tmp/ci_test.dolphin
@@ -51,6 +66,19 @@ jobs:
 
       - name: Build
         run: make -j$(sysctl -n hw.logicalcpu) all
+
+      - name: Run test suite
+        run: python3 tests/run_tests.py
+
+      - name: MCU toolchain registry tests
+        run: |
+          g++ -std=c++17 -O2 -pthread -I src/cli tests/test_mcu_toolchain.cpp src/cli/mcu_toolchain.cpp src/cli/library_manager.cpp -o tests/test_mcu_toolchain -lpthread
+          ./tests/test_mcu_toolchain
+
+      - name: Native flasher protocol tests
+        run: |
+          g++ -std=c++17 -O2 -pthread -I src/cli tests/test_native_flasher.cpp src/cli/native_flasher.cpp -o tests/test_native_flasher -lpthread
+          ./tests/test_native_flasher
 
       - name: Smoke test
         run: |
@@ -81,12 +109,23 @@ jobs:
           install: >-
             mingw-w64-ucrt-x86_64-gcc
             make
+            mingw-w64-ucrt-x86_64-python
 
       - name: Build
         run: make -j4 all
 
       - name: Run test suite
         run: python3 tests/run_tests.py
+
+      - name: MCU toolchain registry tests
+        run: |
+          g++ -std=c++17 -O2 -pthread -I src/cli tests/test_mcu_toolchain.cpp src/cli/mcu_toolchain.cpp src/cli/library_manager.cpp -o tests/test_mcu_toolchain.exe -lws2_32 -lpthread
+          ./tests/test_mcu_toolchain.exe
+
+      - name: Native flasher protocol tests
+        run: |
+          g++ -std=c++17 -O2 -pthread -I src/cli tests/test_native_flasher.cpp src/cli/native_flasher.cpp -o tests/test_native_flasher.exe -lws2_32 -lpthread
+          ./tests/test_native_flasher.exe
 
       - name: Smoke test
         run: |
